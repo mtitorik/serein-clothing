@@ -1,5 +1,10 @@
-import { redirect } from "next/navigation";
+import { HomepageClient } from "@/components/storefront/HomepageClient";
+import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 
 export default function HomePage() {
-  redirect("/admin");
+  return (
+    <StorefrontShell>
+      <HomepageClient />
+    </StorefrontShell>
+  );
 }

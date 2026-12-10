@@ -1442,7 +1442,7 @@ export async function getAnalyticsOverview(
       deliveredCount: delivered,
       rtoCount: rto,
       deliveryRatePct:
-        terminal > 0 ? Number(((delivered / terminal) * 100).toFixed(1)) : 100,
+        terminal > 0 ? Number(((delivered / terminal) * 100).toFixed(1)) : 0,
       rtoRatePct:
         terminal > 0 ? Number(((rto / terminal) * 100).toFixed(1)) : 0,
     };

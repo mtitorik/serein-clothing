@@ -7,6 +7,8 @@ import { requireAdminApi } from "@/lib/admin-auth";
 import { getClientIp } from "@/lib/api-auth";
 import { AppError, handleApiError, ok } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { invalidateCache } from "@/lib/ttl-cache";
+import { awardDeliveredOrderCoinsInTx } from "@/modules/orders/orders.service";
 
 const orderQuickPatchSchema = z.object({
   orderStatus: z
@@ -90,8 +92,19 @@ export async function PATCH(
         ipAddress: getClientIp(req) ?? null,
       });
 
+      if (input.orderStatus === "delivered" && !before.deliveredAt) {
+        await awardDeliveredOrderCoinsInTx(tx, before, {
+          staffUserId: admin.user.id,
+          ipAddress: getClientIp(req) ?? undefined,
+        });
+      }
+
       return after!;
     });
+
+    invalidateCache("analytics:");
+    invalidateCache("command-center:");
+    invalidateCache("admin:sidebar-counts");
 
     return ok(updated);
   } catch (err) {

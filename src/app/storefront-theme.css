@@ -1,0 +1,35 @@
+.serein-storefront {
+  --serein-bg: #faf9f6;
+  --serein-card: #f3f0ea;
+  --serein-surface: #ffffff;
+  --serein-frosted: rgba(250, 249, 246, 0.84);
+  --serein-border: #e6e1d6;
+  --serein-ink: #1c1917;
+  --serein-muted: #57534e;
+  --serein-terracotta: #9a4e3a;
+  --serein-emerald-bg: #dcfce7;
+  --serein-emerald-ink: #15803d;
+  --serein-amber-bg: #fef3c7;
+  --serein-amber-ink: #b45309;
+  --serein-stone-bg: #e7e5e4;
+  --serein-stone-ink: #57534e;
+
+  background-color: var(--serein-bg);
+  color: var(--serein-ink);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.serein-display {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  letter-spacing: -0.02em;
+}
+
+.serein-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.serein-frosted {
+  background-color: var(--serein-frosted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}

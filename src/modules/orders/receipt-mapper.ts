@@ -96,6 +96,7 @@ export interface EnrichedOrderForReceipt {
   createdAt: Date;
   updatedAt: Date;
   linkedExchangeOrderNumber?: string | null;
+  deliveryFeePrepaid?: boolean;
   items: Array<{
     id: string;
     productTitleSnapshot: string;
@@ -347,17 +348,21 @@ export function mapOrderToReceiptData(
   const coinDiscountAmount = Number.parseFloat(order.coinDiscountAmount);
   const totalAmount = Number.parseFloat(order.totalAmount);
 
+  const prepaidDeliveryPortion =
+    order.deliveryFeePrepaid &&
+    order.paymentStatus !== "paid" &&
+    order.paymentStatus !== "refunded"
+      ? shippingFee
+      : 0;
   const prepaidWalletPortion = walletCreditUsed + coinDiscountAmount;
   const amountPaid =
     order.paymentStatus === "paid" || order.paymentStatus === "refunded"
       ? subtotal + shippingFee - discount
-      : order.paymentStatus === "pending_delivery_fee"
-        ? prepaidWalletPortion
-        : prepaidWalletPortion;
+      : prepaidWalletPortion + prepaidDeliveryPortion;
   const amountDue =
     order.paymentStatus === "paid" || order.paymentStatus === "refunded"
       ? 0
-      : totalAmount;
+      : Math.max(0, totalAmount - prepaidDeliveryPortion);
 
   const latestShipment = order.shipments[0] ?? null;
 

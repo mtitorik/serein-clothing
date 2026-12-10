@@ -716,7 +716,8 @@ export default function AdminOrdersPage() {
                           title={new Date(o.createdAt).toLocaleString()}
                           className="mt-0.5 text-[11px] tabular-nums text-muted-foreground"
                         >
-                          {formatRelativeTime(o.createdAt)} · {o.items.length}{" "}
+                          {formatRelativeTime(o.createdAt)} ·{" "}
+                          {o.items.reduce((sum, it) => sum + it.quantity, 0)}{" "}
                           item(s)
                           {o.couponCode ? ` · ${o.couponCode}` : ""}
                         </p>
@@ -941,30 +942,39 @@ export default function AdminOrdersPage() {
                                 onClick={() => setPrintMenuOrderId(null)}
                               />
                               <div className="absolute top-8 right-0 z-40 w-36 overflow-hidden rounded-xl border border-border bg-card py-1 text-left text-xs shadow-lg">
-                                <Link
+                                <a
                                   href={`/admin/print/${o.id}/memo`}
                                   target="_blank"
-                                  onClick={() => setPrintMenuOrderId(null)}
+                                  rel="noopener noreferrer"
+                                  onClick={() =>
+                                    setTimeout(() => setPrintMenuOrderId(null), 50)
+                                  }
                                   className="block px-3 py-1.5 text-foreground hover:bg-secondary"
                                 >
                                   Cash Memo (A4/A5)
-                                </Link>
-                                <Link
+                                </a>
+                                <a
                                   href={`/admin/print/${o.id}/pos`}
                                   target="_blank"
-                                  onClick={() => setPrintMenuOrderId(null)}
+                                  rel="noopener noreferrer"
+                                  onClick={() =>
+                                    setTimeout(() => setPrintMenuOrderId(null), 50)
+                                  }
                                   className="block px-3 py-1.5 text-foreground hover:bg-secondary"
                                 >
                                   POS Thermal
-                                </Link>
-                                <Link
+                                </a>
+                                <a
                                   href={`/admin/print/${o.id}/packing-slip`}
                                   target="_blank"
-                                  onClick={() => setPrintMenuOrderId(null)}
+                                  rel="noopener noreferrer"
+                                  onClick={() =>
+                                    setTimeout(() => setPrintMenuOrderId(null), 50)
+                                  }
                                   className="block px-3 py-1.5 text-foreground hover:bg-secondary"
                                 >
                                   Packing Slip
-                                </Link>
+                                </a>
                               </div>
                             </>
                           ) : null}

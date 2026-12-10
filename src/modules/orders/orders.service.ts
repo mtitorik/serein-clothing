@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, withTransaction } from "@/db";
 import {
+  auditLogs,
   coupons,
   courierShipments,
   customers,
@@ -96,8 +97,15 @@ export async function listAdminOrders(statusFilter?: string) {
 async function enrichOrderForReceipt(
   order: typeof orders.$inferSelect
 ): Promise<EnrichedOrderForReceipt> {
-  const [items, shipments, returns, zoneRow, customerRow, childOrderRow] =
-    await Promise.all([
+  const [
+    items,
+    shipments,
+    returns,
+    zoneRow,
+    customerRow,
+    childOrderRow,
+    deliveryPaidLog,
+  ] = await Promise.all([
       db
         .select({
           item: orderItems,
@@ -137,6 +145,18 @@ async function enrichOrderForReceipt(
         .from(orders)
         .where(eq(orders.parentOrderId, order.id))
         .limit(1),
+      db
+        .select({ id: auditLogs.id })
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.entityType, "order"),
+            eq(auditLogs.entityId, order.id),
+            eq(auditLogs.action, "PAYMENT_WEBHOOK_CONFIRMED"),
+            sql`${auditLogs.afterJson}->>'eventType' = 'delivery_fee_paid'`
+          )
+        )
+        .limit(1),
     ]);
 
   return {
@@ -144,6 +164,7 @@ async function enrichOrderForReceipt(
     shippingZoneName: zoneRow[0]?.name ?? null,
     customerEmail: customerRow[0]?.email ?? null,
     linkedExchangeOrderNumber: childOrderRow[0]?.orderNumber ?? null,
+    deliveryFeePrepaid: deliveryPaidLog.length > 0,
     items: items.map((row) => ({
       ...row.item,
       imageUrl: row.variantImage ?? row.productImage ?? null,
@@ -208,6 +229,39 @@ export async function getCustomerOrderReceipt(
     getStoreSettings(),
   ]);
   return mapOrderToReceiptData(enriched, settings, "customer");
+}
+
+export async function awardDeliveredOrderCoinsInTx(
+  tx: Parameters<Parameters<typeof withTransaction>[0]>[0],
+  order: {
+    id: string;
+    orderNumber: string;
+    customerPhone: string;
+    customerId: string | null;
+    subtotalAmount: string;
+  },
+  ctx: { staffUserId: string; ipAddress?: string }
+) {
+  const settings = await getStoreSettings();
+  const coinsToAward = Math.floor(
+    Number.parseFloat(order.subtotalAmount) *
+      Number.parseFloat(settings.coinsPerCurrencyUnit)
+  );
+  if (coinsToAward > 0) {
+    await mutateWalletInTx(tx, {
+      phone: order.customerPhone,
+      customerId: order.customerId ?? null,
+      currencyType: "coin",
+      deltaAmount: coinsToAward,
+      reasonType: "order_reward",
+      referenceId: order.id,
+      note: `Loyalty coins awarded for delivered order ${order.orderNumber}`,
+      actorType: "staff",
+      actorId: ctx.staffUserId,
+      ipAddress: ctx.ipAddress ?? null,
+    });
+  }
+  return coinsToAward;
 }
 
 export async function updateAdminOrder(
@@ -279,6 +333,10 @@ export async function updateAdminOrder(
       },
       ipAddress: ctx.ipAddress ?? null,
     });
+
+    if (input.orderStatus === "delivered" && !before.deliveredAt) {
+      await awardDeliveredOrderCoinsInTx(tx, before, ctx);
+    }
 
     return after!;
   });

@@ -299,7 +299,7 @@ export async function GET(req: NextRequest) {
         const deliverySuccessPct =
           terminalShipped > 0
             ? Number(((deliveredCount / terminalShipped) * 100).toFixed(1))
-            : 100;
+            : 0;
         const rtoRatePct =
           terminalShipped > 0
             ? Number(((rtoCount / terminalShipped) * 100).toFixed(1))
