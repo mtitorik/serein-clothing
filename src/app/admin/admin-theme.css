@@ -1,0 +1,258 @@
+/* Scoped Admin Dashboard Design System Tokens
+ * Imported only inside /admin routes so storefront & print routes remain independent.
+ * Dark mode follows Linear / Vercel elevation patterns:
+ * - Level 0 Canvas:   #090A0D (anti-pure-black to prevent halation & OLED smear)
+ * - Level 1 Card:     #111318 (+3% luminance + top-edge specular highlight)
+ * - Level 2 Subtle:   #171A21 (inputs, tracks, table headers, nested surfaces)
+ * - Level 3 Elevated: #1E222B (active pills, hover rows, dropdowns, popovers)
+ */
+
+.admin-theme {
+  color-scheme: light;
+  --bg-canvas: #f6f7f8;
+  --bg-card: #ffffff;
+  --bg-subtle: #f1f3f5;
+  --bg-elevated: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.8);
+  --border-hairline: #e5e7eb;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --brand-primary: #18181b;
+  --brand-primary-fg: #ffffff;
+  --brand-positive: #15803d;
+
+  /* Map shadcn semantic variables inside admin scope */
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-card);
+  --card-foreground: var(--text-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--text-secondary);
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--text-primary);
+  --accent: var(--bg-subtle);
+  --accent-foreground: var(--text-primary);
+  --border: var(--border-hairline);
+  --input: var(--border-hairline);
+  --ring: #18181b;
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--brand-primary-fg);
+}
+
+.admin-theme.admin-dark {
+  color-scheme: dark;
+  --bg-canvas: #090a0d;
+  --bg-card: #111318;
+  --bg-subtle: #171a21;
+  --bg-elevated: #1e222b;
+  --bg-glass: rgba(17, 19, 24, 0.78);
+  --border-hairline: rgba(255, 255, 255, 0.075);
+  --text-primary: #f3f4f6;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --brand-primary: #f3f4f6;
+  --brand-primary-fg: #090a0d;
+  --brand-positive: #34d399;
+
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-card);
+  --card-foreground: var(--text-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--text-secondary);
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--text-primary);
+  --accent: var(--bg-elevated);
+  --accent-foreground: var(--text-primary);
+  --border: var(--border-hairline);
+  --input: rgba(255, 255, 255, 0.09);
+  --ring: rgba(255, 255, 255, 0.25);
+  --primary: var(--brand-primary);
+  --primary-foreground: var(--brand-primary-fg);
+}
+
+.admin-canvas {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.admin-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1rem;
+}
+
+.admin-dark .admin-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.admin-glass {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.admin-dark .admin-glass {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* Subtle calibrated scrollbars in dark mode */
+.admin-dark ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.admin-dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+.admin-dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Lightweight GPU-composited shimmer for loading placeholders */
+@keyframes admin-shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.admin-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--bg-subtle) 85%, transparent);
+}
+
+.admin-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.35),
+    transparent
+  );
+  animation: admin-shimmer-sweep 1.35s ease-in-out infinite;
+}
+
+.admin-dark .admin-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.06),
+    transparent
+  );
+}
+
+/* Consistent crisp row hover across data tables */
+.admin-row-hover {
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.admin-row-hover:hover {
+  background-color: color-mix(in srgb, var(--bg-subtle) 65%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shimmer::after {
+    animation: none;
+  }
+}
+
+/* 2D Widget Grid (react-grid-layout) overrides */
+.admin-widget-grid .react-grid-item {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-widget-grid .react-grid-item.resizing,
+.admin-widget-grid .react-grid-item.react-draggable-dragging {
+  transition: none !important;
+  z-index: 30;
+}
+
+.admin-widget-grid .react-grid-item.react-grid-placeholder {
+  background: color-mix(in srgb, var(--brand-primary) 10%, transparent) !important;
+  border: 2px dashed color-mix(in srgb, var(--brand-primary) 40%, transparent);
+  border-radius: 1rem;
+  opacity: 1 !important;
+  transition: all 150ms ease;
+}
+
+.admin-widget-grid .react-resizable-handle {
+  z-index: 25;
+}
+
+.admin-widget-grid .react-resizable-handle-se {
+  width: 18px;
+  height: 18px;
+  right: 3px;
+  bottom: 3px;
+  cursor: nwse-resize;
+}
+
+.admin-widget-grid .react-resizable-handle-e {
+  width: 10px;
+  right: 0;
+  top: 36px;
+  bottom: 18px;
+  height: auto;
+  margin-top: 0;
+  cursor: ew-resize;
+}
+
+.admin-widget-grid .react-resizable-handle-s {
+  height: 10px;
+  bottom: 0;
+  left: 16px;
+  right: 18px;
+  width: auto;
+  margin-left: 0;
+  cursor: ns-resize;
+}
+
+.admin-widget-grid .react-resizable-handle::after {
+  border-color: var(--text-muted) !important;
+  opacity: 0.65;
+}
+
+.admin-widget-grid .react-resizable-handle:hover::after {
+  border-color: var(--text-primary) !important;
+  opacity: 1;
+}
+
+.admin-widget-container {
+  container-type: inline-size;
+}
+
+.react-grid-item .admin-widget-container {
+  container-type: size;
+}
+
+.react-grid-item .admin-widget-container[data-scrollable="true"] {
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.react-grid-item .admin-widget-container[data-scrollable="false"] {
+  overflow: hidden;
+}
+
+@supports not (scrollbar-width: none) {
+  .react-grid-item .admin-widget-container[data-scrollable="true"]::-webkit-scrollbar {
+    display: none;
+  }
+}
