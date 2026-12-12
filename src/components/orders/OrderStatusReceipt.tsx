@@ -627,25 +627,30 @@ export function OrderStatusReceipt({
 
                 {/* Itemized Line Items + Financial Breakdown */}
                 <div className="flex flex-col gap-5 rounded-2xl border border-border/60 bg-card p-5 print:border-zinc-300">
-                  <div className="flex items-center justify-between">
-                    <div className="flex flex-col gap-0.5">
-                      <p className="text-xs text-muted-foreground">
-                        Order Details
-                      </p>
-                      <p className="text-sm font-medium tabular-nums text-foreground">
-                        {data.items.reduce((s, i) => s + i.quantity, 0)} item(s)
-                        across {data.items.length} line(s)
-                      </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        Order Summary
+                      </h3>
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                        {(() => {
+                          const totalQty = data.items.reduce(
+                            (s, i) => s + i.quantity,
+                            0
+                          );
+                          return `${totalQty} ${totalQty === 1 ? "item" : "items"}`;
+                        })()}
+                      </span>
                     </div>
                     {mode === "admin" && showAdminCogs ? (
                       <Badge variant="outline" className="tabular-nums text-xs">
-                        COGS: {formatMoney(totalCogs, sym)} · Gross Margin:{" "}
+                        COGS: {formatMoney(totalCogs, sym)} · Margin:{" "}
                         {formatMoney(grossMargin, sym)}
                       </Badge>
                     ) : null}
                   </div>
 
-                  <div className="flex flex-col gap-3.5">
+                  <div className="divide-y divide-border/50">
                     {data.items.map((item) => {
                       const lineCost =
                         (item.costPriceSnapshot ?? 0) * item.quantity;
@@ -653,20 +658,25 @@ export function OrderStatusReceipt({
                       return (
                         <div
                           key={item.id}
-                          className="flex items-start justify-between gap-4"
+                          className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
                         >
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-muted">
-                              {item.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={item.imageUrl}
-                                  alt={item.title}
-                                  className="size-full object-cover"
-                                />
-                              ) : (
-                                <Package className="size-5 text-muted-foreground" />
-                              )}
+                          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+                            <div className="relative shrink-0">
+                              <div className="flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted">
+                                {item.imageUrl ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={item.imageUrl}
+                                    alt={item.title}
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <Package className="size-5 text-muted-foreground" />
+                                )}
+                              </div>
+                              <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] font-semibold tabular-nums text-background shadow-xs">
+                                {item.quantity}
+                              </span>
                             </div>
                             <div className="flex min-w-0 flex-col gap-0.5">
                               <p className="truncate text-sm font-medium text-foreground">
@@ -674,37 +684,35 @@ export function OrderStatusReceipt({
                               </p>
                               <p className="truncate text-xs text-muted-foreground">
                                 {item.variantLabel || "Default"}
-                                {item.sku ? (
-                                  <>
-                                    {" "}
-                                    ·{" "}
-                                    <span className="font-mono">
-                                      {item.sku}
-                                    </span>
-                                  </>
-                                ) : null}
                               </p>
+                              {item.sku ? (
+                                <p className="truncate font-mono text-[11px] text-muted-foreground/80">
+                                  {item.sku}
+                                </p>
+                              ) : null}
                               {mode === "admin" &&
                               showAdminCogs &&
                               item.costPriceSnapshot !== undefined &&
                               item.costPriceSnapshot !== null ? (
                                 <p className="text-[11px] tabular-nums text-emerald-700 dark:text-emerald-300">
-                                  Unit Cost:{" "}
+                                  Cost:{" "}
                                   {formatMoney(item.costPriceSnapshot, sym)} ·
-                                  Line Margin: {formatMoney(lineMargin, sym)}
+                                  Margin: {formatMoney(lineMargin, sym)}
                                 </p>
                               ) : null}
                             </div>
                           </div>
 
                           <div className="shrink-0 text-right tabular-nums">
-                            <p className="text-sm font-medium text-foreground">
+                            <p className="text-sm font-semibold text-foreground">
                               {formatMoney(item.lineTotal, sym)}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              × {item.quantity} @{" "}
-                              {formatMoney(item.unitPrice, sym)}
-                            </p>
+                            {item.quantity > 1 ? (
+                              <p className="text-xs text-muted-foreground">
+                                {item.quantity} ×{" "}
+                                {formatMoney(item.unitPrice, sym)}
+                              </p>
+                            ) : null}
                           </div>
                         </div>
                       );
@@ -713,7 +721,7 @@ export function OrderStatusReceipt({
 
                   <Separator />
 
-                  <div className="flex flex-col gap-2.5 text-sm">
+                  <div className="flex flex-col gap-2 text-sm">
                     <div className="flex items-center justify-between">
                       <span className="text-muted-foreground">Subtotal</span>
                       <span className="font-medium tabular-nums text-foreground">
@@ -734,7 +742,7 @@ export function OrderStatusReceipt({
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           <Wallet className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                          Store Credit Applied
+                          Store Credit
                         </span>
                         <span className="font-medium tabular-nums text-emerald-700 dark:text-emerald-300">
                           -{formatMoney(data.walletCreditUsed, sym)}
@@ -746,7 +754,7 @@ export function OrderStatusReceipt({
                       <div className="flex items-center justify-between">
                         <span className="flex items-center gap-1.5 text-muted-foreground">
                           <Coins className="size-3.5 text-amber-600 dark:text-amber-400" />
-                          Store Coins Redeemed ({data.coinsRedeemed} coins)
+                          Loyalty Coins ({data.coinsRedeemed})
                         </span>
                         <span className="font-medium tabular-nums text-amber-700 dark:text-amber-300">
                           -{formatMoney(data.coinDiscountAmount, sym)}
@@ -756,9 +764,7 @@ export function OrderStatusReceipt({
 
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-muted-foreground">
-                          Delivery / Shipping Fee
-                        </span>
+                        <span className="text-muted-foreground">Shipping</span>
                         {data.paymentStatus === "pending_delivery_fee" ? (
                           <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
                             Prepaid Required
@@ -775,23 +781,32 @@ export function OrderStatusReceipt({
 
                   <Separator />
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between text-foreground">
-                      <span className="text-sm font-semibold">
-                        Order Total
-                      </span>
+                      <span className="text-sm font-semibold">Total</span>
                       <span className="text-lg font-bold tabular-nums">
                         {formatMoney(data.totalAmount, sym)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-                      <span>Paid: {formatMoney(data.amountPaid, sym)}</span>
-                      <span>
-                        Balance Due:{" "}
-                        <strong className="text-foreground">
-                          {formatMoney(data.amountDue, sym)}
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/60 px-3.5 py-2.5 text-xs tabular-nums">
+                      <span className="text-muted-foreground">
+                        Paid:{" "}
+                        <strong className="font-semibold text-foreground">
+                          {formatMoney(data.amountPaid, sym)}
                         </strong>
                       </span>
+                      {data.amountDue <= 0 ? (
+                        <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                          Paid in Full
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Balance Due:{" "}
+                          <strong className="font-semibold text-amber-700 dark:text-amber-300">
+                            {formatMoney(data.amountDue, sym)}
+                          </strong>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

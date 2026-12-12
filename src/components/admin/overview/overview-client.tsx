@@ -403,6 +403,30 @@ export function OverviewClient({
             subtext={`RTO rate ${health?.rtoRatePct ?? 0}% · ${data?.operations.activeStockLocks ?? 0} active locks`}
           />
         );
+      case "inventory_valuation": {
+        const inv = data?.analytics.inventoryValuation;
+        return (
+          <KpiBentoCard
+            label="Inventory Valuation"
+            value={
+              loading
+                ? "—"
+                : `${sym}${Math.round(inv?.totalSellingValue ?? 0).toLocaleString()}`
+            }
+            delta={
+              loading
+                ? undefined
+                : `${(inv?.totalUnits ?? 0).toLocaleString()} units`
+            }
+            deltaTone="positive"
+            subtext={
+              inv
+                ? `Cost ${sym}${Math.round(inv.totalCostValue).toLocaleString()} · Margin ${sym}${Math.round(inv.potentialProfit).toLocaleString()}`
+                : "Total retail value of active stock"
+            }
+          />
+        );
+      }
       case "action_queue":
         return (
           <ActionQueueBox

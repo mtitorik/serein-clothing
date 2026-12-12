@@ -7,10 +7,13 @@ import {
   Clock,
   Copy,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
-import { apiClient, getOrCreateSessionToken } from "@/lib/api-client";
+import {
+  apiClient,
+  getOrCreateSessionToken,
+  saveRecentOrder,
+} from "@/lib/api-client";
 import type {
   ShippingQuote,
   ShippingZone,
@@ -52,11 +55,17 @@ export function CheckoutDrawer() {
     "cod" | "online" | "hybrid"
   >("cod");
 
-  // OTP & Wallet state
+  // Background Wallet Lookup & OTP state
   const [otpRequested, setOtpRequested] = React.useState(false);
   const [otpCode, setOtpCode] = React.useState("");
   const [otpBusy, setOtpBusy] = React.useState(false);
-  const [wallet, setWallet] = React.useState<WalletSummary | null>(null);
+  const [wallet, setWallet] = React.useState<{
+    phone: string;
+    creditBalance: number;
+    coinBalance: number;
+    coinValueInCurrency: number;
+    coinRedemptionValue: number;
+  } | null>(null);
   const [useCredit, setUseCredit] = React.useState(false);
   const [useCoins, setUseCoins] = React.useState(false);
 
@@ -154,6 +163,33 @@ export function CheckoutDrawer() {
     return () => clearInterval(id);
   }, [expiresAt]);
 
+  // Background debounced wallet lookup as customer types phone number
+  React.useEffect(() => {
+    if (!checkoutOpen || orderResult) return;
+    const digits = customerPhone.replace(/\D/g, "");
+    if (digits.length < 10) {
+      if (!customer) setWallet(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      apiClient
+        .lookupWalletByPhone(customerPhone.trim())
+        .then((res) => {
+          if (res.hasBalance) {
+            setWallet(res);
+          } else {
+            setWallet(null);
+            setUseCredit(false);
+            setUseCoins(false);
+          }
+        })
+        .catch(() => {
+          if (!customer) setWallet(null);
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [customerPhone, checkoutOpen, orderResult, customer]);
+
   // Calculate shipping quote when zone or subtotal changes
   React.useEffect(() => {
     if (!selectedZoneId || !checkoutOpen) return;
@@ -200,40 +236,15 @@ export function CheckoutDrawer() {
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
 
-  async function handleRequestOtp() {
-    if (!customerPhone.trim()) {
-      setError("Enter your phone number first.");
-      return;
-    }
+  async function handleRequestRedeemOtp() {
+    if (!customerPhone.trim()) return;
     setOtpBusy(true);
     setError(null);
     try {
-      await apiClient.requestOtp(customerPhone.trim(), "login");
+      await apiClient.requestOtp(customerPhone.trim(), "wallet_redeem");
       setOtpRequested(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send OTP");
-    } finally {
-      setOtpBusy(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    if (!otpCode.trim()) return;
-    setOtpBusy(true);
-    setError(null);
-    try {
-      const auth = await apiClient.verifyOtp(
-        customerPhone.trim(),
-        otpCode.trim(),
-        customerName.trim() || undefined
-      );
-      await setCustomerSession(auth.token, auth.customer);
-      const w = await apiClient.getWallet();
-      setWallet(w);
-      setOtpRequested(false);
-      setOtpCode("");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid OTP code");
     } finally {
       setOtpBusy(false);
     }
@@ -296,9 +307,19 @@ export function CheckoutDrawer() {
         paymentMethod,
         walletCreditToUse: creditApplied,
         coinsToRedeem,
+        walletOtpCode:
+          (creditApplied > 0 || coinsToRedeem > 0) && otpCode.trim()
+            ? otpCode.trim()
+            : undefined,
       });
 
       setOrderResult(res);
+      saveRecentOrder({
+        orderNumber: res.order.orderNumber,
+        phone: customerPhone.trim(),
+        totalAmount: res.order.totalAmount,
+        createdAt: new Date().toISOString(),
+      });
       await refreshCart();
       apiClient.trackEvent({
         eventType: "purchase",
@@ -510,48 +531,25 @@ export function CheckoutDrawer() {
                   />
                 </div>
 
-                {!wallet ? (
-                  <div className="rounded-xl bg-[var(--serein-card)] p-3">
-                    {!otpRequested ? (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 text-xs text-[var(--serein-muted)]">
-                          <Sparkles className="h-3.5 w-3.5 text-[var(--serein-terracotta)]" />
-                          Have Store Credit or Coins?
-                        </span>
-                        <button
-                          type="button"
-                          disabled={otpBusy}
-                          onClick={handleRequestOtp}
-                          className="rounded-full border border-[var(--serein-ink)] px-3 py-1 text-[11px] font-medium text-[var(--serein-ink)] hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)]"
-                        >
-                          {otpBusy ? "Sending..." : "Verify Phone"}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        <input
-                          placeholder="Enter OTP code"
-                          value={otpCode}
-                          onChange={(e) => setOtpCode(e.target.value)}
-                          className="flex-1 rounded-lg border border-[var(--serein-border)] bg-[var(--serein-surface)] px-3 py-1.5 text-xs outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={otpBusy}
-                          onClick={handleVerifyOtp}
-                          className="rounded-full bg-[var(--serein-ink)] px-3.5 py-1.5 text-[11px] font-medium text-[var(--serein-bg)]"
-                        >
-                          Verify
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2 rounded-xl bg-[var(--serein-card)] p-3 text-xs">
-                    <div className="flex items-center gap-1.5 font-medium text-emerald-700">
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Wallet Connected ({wallet.phone})
+                {wallet && (wallet.coinBalance > 0 || wallet.creditBalance > 0) ? (
+                  <div className="space-y-2.5 rounded-xl bg-[var(--serein-card)] p-3 text-xs">
+                    <div className="font-medium text-emerald-700">
+                      Rewards Found for {wallet.phone}
                     </div>
+                    {wallet.coinBalance > 0 ? (
+                      <label className="flex cursor-pointer items-center justify-between">
+                        <span>
+                          Use {wallet.coinBalance} Loyalty Coins (save{" "}
+                          {currencySymbol}
+                          {wallet.coinValueInCurrency.toLocaleString()})
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={useCoins}
+                          onChange={(e) => setUseCoins(e.target.checked)}
+                        />
+                      </label>
+                    ) : null}
                     {wallet.creditBalance > 0 ? (
                       <label className="flex cursor-pointer items-center justify-between">
                         <span>
@@ -565,21 +563,42 @@ export function CheckoutDrawer() {
                         />
                       </label>
                     ) : null}
-                    {wallet.coinBalance > 0 ? (
-                      <label className="flex cursor-pointer items-center justify-between">
-                        <span>
-                          Redeem {wallet.coinBalance} Coins ({currencySymbol}
-                          {wallet.coinValueInCurrency.toLocaleString()})
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={useCoins}
-                          onChange={(e) => setUseCoins(e.target.checked)}
-                        />
-                      </label>
+                    {(useCoins || useCredit) && !customer ? (
+                      <div className="space-y-2 border-t border-[var(--serein-border)] pt-2">
+                        {!otpRequested ? (
+                          <button
+                            type="button"
+                            disabled={otpBusy}
+                            onClick={handleRequestRedeemOtp}
+                            className="rounded-full border border-[var(--serein-ink)] px-3 py-1 text-[11px] font-medium text-[var(--serein-ink)] hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)]"
+                          >
+                            {otpBusy ? "Sending OTP..." : "Send OTP to Redeem"}
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <input
+                              id="checkout-wallet-otp"
+                              name="walletOtpCode"
+                              required
+                              placeholder="Enter OTP code to apply coins/credit"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(e.target.value)}
+                              className="flex-1 rounded-lg border border-[var(--serein-border)] bg-[var(--serein-surface)] px-3 py-1.5 text-xs outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={otpBusy}
+                              onClick={handleRequestRedeemOtp}
+                              className="shrink-0 text-[11px] font-medium text-[var(--serein-terracotta)] underline underline-offset-2 disabled:opacity-50"
+                            >
+                              {otpBusy ? "Sending..." : "Resend"}
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     ) : null}
                   </div>
-                )}
+                ) : null}
               </div>
 
               {/* 2. Delivery Address & Zone */}
@@ -650,7 +669,8 @@ export function CheckoutDrawer() {
                 <h3 className="text-xs font-semibold tracking-wider text-[var(--serein-ink)] uppercase">
                   3. Payment Method
                 </h3>
-                {cms?.store.requirePrepaidDeliveryFee ? (
+                {cms?.store.requirePrepaidDeliveryFee &&
+                paymentMethod === "cod" ? (
                   <p className="text-xs text-[var(--serein-amber-ink)]">
                     Prepaid delivery fee applies for Cash on Delivery orders.
                   </p>
@@ -689,6 +709,11 @@ export function CheckoutDrawer() {
         {/* Footer Totals & Submit */}
         {!orderResult && cart.items.length > 0 ? (
           <div className="border-t border-[var(--serein-border)] bg-[var(--serein-surface)]/90 p-6">
+            {error ? (
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                {error}
+              </div>
+            ) : null}
             <div className="space-y-1.5 text-xs">
               <div className="flex justify-between text-[var(--serein-muted)]">
                 <span>Subtotal</span>

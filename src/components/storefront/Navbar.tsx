@@ -57,9 +57,17 @@ export function Navbar() {
 
             <Link
               href="/"
-              className="serein-display text-2xl font-semibold tracking-[0.14em] text-[var(--serein-ink)] uppercase"
+              className="serein-display flex items-center gap-2 text-2xl font-semibold tracking-[0.14em] text-[var(--serein-ink)] uppercase"
             >
-              SEREIN
+              {cms?.store.logoUrl ? (
+                <img
+                  src={cms.store.logoUrl}
+                  alt={cms.store.storeName || "SEREIN"}
+                  className="h-8 w-auto max-w-[140px] object-contain"
+                />
+              ) : (
+                "SEREIN"
+              )}
             </Link>
           </div>
 
@@ -145,7 +153,15 @@ export function Navbar() {
           <aside className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[var(--serein-bg)] p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[var(--serein-border)] pb-4">
               <span className="serein-display text-xl font-semibold tracking-[0.14em] uppercase">
-                SEREIN
+                {cms?.store.logoUrl ? (
+                  <img
+                    src={cms.store.logoUrl}
+                    alt={cms.store.storeName || "SEREIN"}
+                    className="h-7 w-auto max-w-[120px] object-contain"
+                  />
+                ) : (
+                  "SEREIN"
+                )}
               </span>
               <button
                 type="button"

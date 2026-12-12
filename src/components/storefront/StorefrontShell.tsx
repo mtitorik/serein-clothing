@@ -7,6 +7,7 @@ import { CheckoutDrawer } from "./CheckoutDrawer";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 import { SearchCommandModal } from "./SearchCommandModal";
+import { StorefrontPopupModal } from "./StorefrontPopupModal";
 import { StorefrontProvider } from "./StorefrontProvider";
 import type { CmsBundle } from "@/types/api-contract";
 import "@/app/storefront-theme.css";
@@ -28,6 +29,7 @@ export function StorefrontShell({
         <WishlistDrawer />
         <BagDrawer />
         <CheckoutDrawer />
+        <StorefrontPopupModal />
       </div>
     </StorefrontProvider>
   );

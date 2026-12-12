@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   formatCompactMoney,
+  type InventoryValuationData,
   type OrderBreakdownData,
   type WishlistSummaryData,
 } from "@/components/admin/overview/overview-types";
@@ -12,6 +13,7 @@ export function UnitEconomicsStrip({
   profitability,
   orderBreakdown,
   wishlistSummary,
+  inventoryValuation,
 }: {
   sym?: string;
   profitability?: {
@@ -26,6 +28,7 @@ export function UnitEconomicsStrip({
   };
   orderBreakdown?: OrderBreakdownData;
   wishlistSummary?: WishlistSummaryData;
+  inventoryValuation?: InventoryValuationData;
 }) {
   const orders = profitability?.orderCount ?? 0;
   const gross = Number.parseFloat(profitability?.grossRevenue ?? "0");
@@ -90,6 +93,14 @@ export function UnitEconomicsStrip({
       value: formatCompactMoney(wishlistSummary?.potentialRevenue ?? 0, sym),
       sub: `${wishlistSummary?.totalItems ?? 0} saved · ${wishlistSummary?.conversionRate7dPct ?? 0}% 7d conv`,
       tone: "text-rose-600 dark:text-rose-400",
+    },
+    {
+      label: "Inventory Valuation",
+      value: `${sym}${Math.round(inventoryValuation?.totalSellingValue ?? 0).toLocaleString()}`,
+      sub: inventoryValuation
+        ? `Cost ${sym}${Math.round(inventoryValuation.totalCostValue).toLocaleString()} · ${inventoryValuation.totalUnits.toLocaleString()} units`
+        : "Active warehouse stock value",
+      tone: "text-emerald-600 dark:text-emerald-400",
     },
   ];
 

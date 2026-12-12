@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Coins, LogOut, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowRight, Coins, LogOut, Package, ShieldCheck, Wallet } from "lucide-react";
 import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { useStorefront } from "@/components/storefront/StorefrontProvider";
 import { apiClient } from "@/lib/api-client";
@@ -18,16 +18,31 @@ function AccountContent() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [wallet, setWallet] = React.useState<WalletSummary | null>(null);
+  const [orders, setOrders] = React.useState<
+    Array<{
+      id: string;
+      orderNumber: string;
+      orderStatus: string;
+      paymentStatus: string;
+      totalAmount: string;
+      createdAt: string;
+    }>
+  >([]);
 
   React.useEffect(() => {
     if (!customer) {
       setWallet(null);
+      setOrders([]);
       return;
     }
     apiClient
       .getWallet()
       .then(setWallet)
       .catch(() => setWallet(null));
+    apiClient
+      .getMyOrders()
+      .then(setOrders)
+      .catch(() => setOrders([]));
   }, [customer]);
 
   async function handleRequestOtp(e: React.FormEvent) {
@@ -169,7 +184,9 @@ function AccountContent() {
               </div>
               <p className="serein-tabular mt-2 text-3xl font-semibold text-[var(--serein-ink)]">
                 {currencySymbol}
-                {(wallet?.creditBalance ?? 0).toLocaleString()}
+                {(
+                  Number.parseFloat(String(wallet?.creditBalance ?? "0")) || 0
+                ).toLocaleString()}
               </p>
             </div>
 
@@ -184,10 +201,63 @@ function AccountContent() {
               {wallet ? (
                 <p className="serein-tabular mt-1 text-xs text-[var(--serein-muted)]">
                   Redeemable value: {currencySymbol}
-                  {wallet.coinValueInCurrency.toLocaleString()}
+                  {(
+                    wallet.coinValueInCurrency ??
+                    wallet.coinBalance ??
+                    0
+                  ).toLocaleString()}
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--serein-border)] bg-[var(--serein-surface)] p-6">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[var(--serein-ink)] uppercase">
+                <Package className="h-4 w-4 text-[var(--serein-terracotta)]" />
+                Your Orders ({orders.length})
+              </h3>
+            </div>
+            {orders.length === 0 ? (
+              <p className="mt-3 text-xs text-[var(--serein-muted)]">
+                No orders found for {customer.phone} yet.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-[var(--serein-border)]">
+                {orders.map((ord) => (
+                  <li
+                    key={ord.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-mono text-sm font-semibold text-[var(--serein-ink)]">
+                        {ord.orderNumber}
+                      </p>
+                      <p className="mt-0.5 capitalize text-[var(--serein-muted)]">
+                        {ord.orderStatus.replace(/_/g, " ")} ·{" "}
+                        {new Date(ord.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="serein-tabular text-sm font-semibold text-[var(--serein-ink)]">
+                        {currencySymbol}
+                        {Number.parseFloat(ord.totalAmount).toLocaleString()}
+                      </span>
+                      <Link
+                        href={`/orders/track?order=${encodeURIComponent(ord.orderNumber)}&phone=${encodeURIComponent(customer.phone)}`}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--serein-border)] px-3 py-1.5 text-xs font-medium text-[var(--serein-ink)] hover:border-[var(--serein-ink)]"
+                      >
+                        {ord.orderStatus === "pending_delivery_fee" ||
+                        ord.orderStatus === "pending"
+                          ? "Pay / Track"
+                          : "View Receipt"}
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           {wallet && wallet.transactions.length > 0 ? (

@@ -49,7 +49,13 @@ function getSizeName(v: ProductVariant): string | null {
 
 const impressedIds = new Set<string>();
 
-export function DressProductCard({ product }: { product: ProductListItem }) {
+export function DressProductCard({
+  product,
+  priority = false,
+}: {
+  product: ProductListItem;
+  priority?: boolean;
+}) {
   const {
     currencySymbol,
     addToBag,
@@ -59,6 +65,8 @@ export function DressProductCard({ product }: { product: ProductListItem }) {
   } = useStorefront();
 
   const cardRef = React.useRef<HTMLElement | null>(null);
+  const primaryImgRef = React.useRef<HTMLImageElement | null>(null);
+  const [imgLoaded, setImgLoaded] = React.useState(false);
   const [selectedVariantId, setSelectedVariantId] = React.useState<string>(
     product.variants[0]?.id ?? ""
   );
@@ -120,6 +128,12 @@ export function DressProductCard({ product }: { product: ProductListItem }) {
   const wishlisted = isWishlisted(product.id);
 
   React.useEffect(() => {
+    if (primaryImgRef.current?.complete) {
+      setImgLoaded(true);
+    }
+  }, [primaryImage]);
+
+  React.useEffect(() => {
     const el = cardRef.current;
     if (!el || impressedIds.has(product.id)) return;
     const observer = new IntersectionObserver(
@@ -147,20 +161,30 @@ export function DressProductCard({ product }: { product: ProductListItem }) {
     >
       {/* 3:4 Portrait Lookbook Frame */}
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl border border-[var(--serein-border)] bg-[var(--serein-card)]">
-        <Link href={`/products/${product.slug}`} className="block h-full w-full">
+        <Link href={`/products/${product.slug}`} className="relative block h-full w-full">
           {primaryImage ? (
             <>
+              {!imgLoaded ? (
+                <div className="absolute inset-0 animate-pulse bg-[var(--serein-card)]" />
+              ) : null}
               <img
+                ref={primaryImgRef}
                 src={primaryImage}
                 alt={product.title}
-                loading="lazy"
-                className="h-full w-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
+                loading={priority ? "eager" : "lazy"}
+                fetchPriority={priority ? "high" : "auto"}
+                decoding="async"
+                onLoad={() => setImgLoaded(true)}
+                className={`h-full w-full object-cover transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] ${
+                  imgLoaded ? "opacity-100" : "opacity-0"
+                }`}
               />
               {secondaryImage ? (
                 <img
                   src={secondaryImage}
                   alt={`${product.title} alternate view`}
                   loading="lazy"
+                  decoding="async"
                   className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100"
                 />
               ) : null}

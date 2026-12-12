@@ -56,6 +56,10 @@ export default async function AdminDashboardLayout({
       <AdminShell
         user={session.user}
         storeName={settings.storeName}
+        storeLogoUrl={
+          (settings.notificationsConfigJson as { logoUrl?: string } | null)
+            ?.logoUrl ?? null
+        }
         liveCounts={liveCounts}
       >
         {children}

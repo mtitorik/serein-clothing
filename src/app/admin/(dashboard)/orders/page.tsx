@@ -130,10 +130,26 @@ function BookViaDropdown({
   onSelect: (provider: string) => void;
 }) {
   const [open, setOpen] = React.useState(false);
+  const [coords, setCoords] = React.useState<{
+    top: number;
+    bottom: number;
+    right: number;
+  } | null>(null);
   const wrapRef = React.useRef<HTMLDivElement>(null);
+
+  const updateCoords = React.useCallback(() => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setCoords({
+      top: rect.bottom + 6,
+      bottom: window.innerHeight - rect.top + 6,
+      right: window.innerWidth - rect.right,
+    });
+  }, []);
 
   React.useEffect(() => {
     if (!open) return;
+    updateCoords();
     const onPointerDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -144,11 +160,15 @@ function BookViaDropdown({
     };
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", updateCoords, true);
+    window.addEventListener("resize", updateCoords);
     return () => {
       document.removeEventListener("mousedown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", updateCoords, true);
+      window.removeEventListener("resize", updateCoords);
     };
-  }, [open]);
+  }, [open, updateCoords]);
 
   return (
     <div ref={wrapRef} className="relative inline-block">
@@ -165,12 +185,15 @@ function BookViaDropdown({
         <span>{label}</span>
         <ChevronDown className="size-3 opacity-70" />
       </Button>
-      {open ? (
+      {open && coords ? (
         <div
           role="menu"
-          className={`absolute right-0 z-40 min-w-[150px] overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg ${
-            direction === "up" ? "bottom-full mb-1.5" : "top-full mt-1.5"
-          }`}
+          style={
+            direction === "up"
+              ? { bottom: coords.bottom, right: coords.right }
+              : { top: coords.top, right: coords.right }
+          }
+          className="fixed z-50 min-w-[150px] overflow-hidden rounded-xl border border-border bg-card p-1 shadow-lg"
         >
           {COURIER_PROVIDERS.map((p) => (
             <button

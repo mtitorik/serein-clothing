@@ -216,7 +216,8 @@ export type AnalyticsSection =
   | "zones"
   | "returns"
   | "customerLoyalty"
-  | "traffic";
+  | "traffic"
+  | "inventoryValuation";
 
 const ANALYTICS_CACHE_TTL_MS = 30_000;
 
@@ -311,6 +312,7 @@ export async function getAnalyticsOverview(
     trafficSourcesResult,
     trafficDevicesResult,
     trafficLiveResult,
+    inventoryValuationResult,
   ] = await Promise.all([
     // 1. Funnel counts split by logged-in vs guest
     has("funnel") || has("wishlists")
@@ -805,6 +807,20 @@ export async function getAnalyticsOverview(
           WHERE last_seen_at >= ${since} AND last_seen_at <= ${until}
           ORDER BY last_seen_at DESC
           LIMIT 250
+        `)
+      : Promise.resolve(emptyRows),
+    // 18. Inventory Valuation (Total BDT selling value, cost value & units in stock)
+    has("inventoryValuation")
+      ? db.execute(sql`
+          SELECT
+            COALESCE(SUM(il.available_qty), 0)::int AS total_units,
+            COUNT(DISTINCT pv.id)::int AS variant_count,
+            COUNT(DISTINCT p.id)::int AS product_count,
+            COALESCE(SUM(il.available_qty * pv.price::numeric), 0)::numeric(14, 2) AS total_selling_value,
+            COALESCE(SUM(il.available_qty * pv.cost_price::numeric), 0)::numeric(14, 2) AS total_cost_value
+          FROM inventory_levels il
+          INNER JOIN product_variants pv ON pv.id = il.variant_id AND pv.is_active = true
+          INNER JOIN products p ON p.id = pv.product_id AND p.is_active = true
         `)
       : Promise.resolve(emptyRows),
   ]);
@@ -1610,6 +1626,24 @@ export async function getAnalyticsOverview(
       .slice(0, 5),
   };
 
+  const invRow = (inventoryValuationResult.rows[0] ?? {}) as {
+    total_units?: number;
+    variant_count?: number;
+    product_count?: number;
+    total_selling_value?: string | number;
+    total_cost_value?: string | number;
+  };
+  const invSelling = Number(invRow.total_selling_value ?? 0);
+  const invCost = Number(invRow.total_cost_value ?? 0);
+  const inventoryValuation = {
+    totalUnits: Number(invRow.total_units ?? 0),
+    variantCount: Number(invRow.variant_count ?? 0),
+    productCount: Number(invRow.product_count ?? 0),
+    totalSellingValue: Number(invSelling.toFixed(2)),
+    totalCostValue: Number(invCost.toFixed(2)),
+    potentialProfit: Number((invSelling - invCost).toFixed(2)),
+  };
+
   return {
     periodDays: safeDays,
     profitability: {
@@ -1643,6 +1677,7 @@ export async function getAnalyticsOverview(
     returnsSummary,
     customerLoyalty,
     trafficSummary,
+    inventoryValuation,
     totalProducts: productCountRows[0]?.count ?? 0,
   };
     },

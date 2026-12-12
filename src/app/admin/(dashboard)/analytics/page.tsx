@@ -14,6 +14,7 @@ import { TrafficOverviewBox } from "@/components/admin/overview/traffic-overview
 import type {
   CartSummaryData,
   CustomerLoyaltyData,
+  InventoryValuationData,
   OrderBreakdownData,
   ReturnsSummaryData,
   TrafficSummaryData,
@@ -124,6 +125,7 @@ interface AnalyticsOverview {
   returnsSummary?: ReturnsSummaryData;
   customerLoyalty?: CustomerLoyaltyData;
   trafficSummary?: TrafficSummaryData;
+  inventoryValuation?: InventoryValuationData;
 }
 
 interface AdSpendLog {
@@ -371,6 +373,7 @@ export default function AdminAnalyticsPage() {
           profitability={overview?.profitability}
           orderBreakdown={overview?.orderBreakdown}
           wishlistSummary={overview?.wishlistSummary}
+          inventoryValuation={overview?.inventoryValuation}
         />
 
         <InteractiveInsightDonut

@@ -11,6 +11,7 @@ import type {
   ShippingQuote,
   ShippingZone,
   StaticPage,
+  StorefrontPopup,
   SubmitCheckoutPayload,
   SubmitCheckoutResponse,
   WalletSummary,
@@ -25,6 +26,39 @@ const PUBLISHABLE_KEY =
 const SESSION_KEY = "serein_session_token";
 const CUSTOMER_TOKEN_KEY = "serein_customer_token";
 const CUSTOMER_PROFILE_KEY = "serein_customer_profile";
+const RECENT_ORDERS_KEY = "serein_recent_orders";
+
+export interface RecentOrderEntry {
+  orderNumber: string;
+  phone: string;
+  totalAmount: string;
+  createdAt: string;
+}
+
+export function saveRecentOrder(entry: RecentOrderEntry): void {
+  if (typeof window === "undefined") return;
+  try {
+    const existing = getRecentOrders().filter(
+      (o) => o.orderNumber !== entry.orderNumber
+    );
+    const next = [entry, ...existing].slice(0, 5);
+    window.localStorage.setItem(RECENT_ORDERS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getRecentOrders(): RecentOrderEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_ORDERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentOrderEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 function generateUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -137,6 +171,10 @@ async function request<T>(
 export const apiClient = {
   // CMS & Settings
   getCmsHome: () => request<CmsBundle>("/cms"),
+  getPopups: (page?: string) =>
+    request<StorefrontPopup[]>(
+      `/cms/popups${page ? `?page=${encodeURIComponent(page)}` : ""}`
+    ),
   getStaticPage: (slug: string) =>
     request<StaticPage>(`/cms/pages/${encodeURIComponent(slug)}`),
 
@@ -231,6 +269,18 @@ export const apiClient = {
       }),
     }),
   getWallet: () => request<WalletSummary>("/wallet"),
+  lookupWalletByPhone: (phone: string) =>
+    request<{
+      phone: string;
+      hasBalance: boolean;
+      creditBalance: number;
+      coinBalance: number;
+      coinValueInCurrency: number;
+      coinRedemptionValue: number;
+    }>("/wallet/lookup", {
+      method: "POST",
+      body: JSON.stringify({ phone }),
+    }),
 
   // Shipping & Checkout
   getShippingZones: () => request<ShippingZone[]>("/shipping/zones"),
@@ -267,6 +317,19 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  getMyOrders: () =>
+    request<
+      Array<{
+        id: string;
+        orderNumber: string;
+        orderStatus: string;
+        paymentStatus: string;
+        paymentMethod: string;
+        totalAmount: string;
+        shippingFee: string;
+        createdAt: string;
+      }>
+    >("/orders/my"),
 
   // Analytics Funnel Events
   trackEvent: (payload: {

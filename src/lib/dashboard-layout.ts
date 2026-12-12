@@ -24,7 +24,8 @@ export type DashboardWidgetId =
   | "payment_zone_mix"
   | "customer_loyalty"
   | "recent_orders"
-  | "traffic_overview";
+  | "traffic_overview"
+  | "inventory_valuation";
 
 export type DashboardWidgetCategory =
   | "Performance"
@@ -95,6 +96,16 @@ export const DASHBOARD_WIDGET_REGISTRY: DashboardWidgetMeta[] = [
     category: "Operations",
     previewType: "kpi",
     defaultPos: { x: 18, y: 0, w: 6, h: 4 },
+    minW: 4,
+    minH: 3,
+  },
+  {
+    id: "inventory_valuation",
+    title: "Inventory Valuation",
+    description: "Total stock value in BDT (retail & cost)",
+    category: "Financials",
+    previewType: "kpi",
+    defaultPos: { x: 0, y: 10, w: 6, h: 4 },
     minW: 4,
     minH: 3,
   },

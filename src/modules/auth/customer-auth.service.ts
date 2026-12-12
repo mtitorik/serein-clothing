@@ -80,7 +80,11 @@ export async function requestCustomerOtp(input: {
 }): Promise<{ phone: string; expiresAt: Date; devCode?: string }> {
   const phone = normalizePhone(input.phone);
   const purpose = input.purpose ?? "login";
-  const code = String(crypto.randomInt(100000, 999999));
+  // Temporary fixed test OTP in non-production until live SMS gateway is wired
+  const code =
+    process.env.NODE_ENV !== "production"
+      ? "1234"
+      : String(crypto.randomInt(100000, 999999));
   const codeHash = hashOtp(phone, code);
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
 

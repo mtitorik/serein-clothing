@@ -44,7 +44,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     compareAtPrice: "5400.00",
     costPrice: "2600.00",
     isFeatured: true,
-    image: "/images/catalog/silk-midi-dress.jpg",
+    image: "/images/catalog/silk-midi-dress.webp",
     colors: [
       { name: "Emerald", skuCode: "EMR" },
       { name: "Espresso", skuCode: "ESP" },
@@ -70,7 +70,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "3200.00",
     costPrice: "1650.00",
     isFeatured: true,
-    image: "/images/catalog/linen-wrap-dress.jpg",
+    image: "/images/catalog/linen-wrap-dress.webp",
     colors: [
       { name: "Sand", skuCode: "SND" },
       { name: "Ivory", skuCode: "IVR" },
@@ -97,7 +97,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     compareAtPrice: "4100.00",
     costPrice: "1900.00",
     isFeatured: true,
-    image: "/images/catalog/satin-slip-dress.jpg",
+    image: "/images/catalog/satin-slip-dress.webp",
     colors: [
       { name: "Champagne", skuCode: "CHM" },
       { name: "Black", skuCode: "BLK" },
@@ -123,7 +123,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     costPrice: "4200.00",
     isPreorder: true,
     isFeatured: true,
-    image: "/images/catalog/organza-evening-gown.jpg",
+    image: "/images/catalog/organza-evening-gown.webp",
     colors: [
       { name: "Charcoal", skuCode: "CHR" },
       { name: "Burgundy", skuCode: "BRG" },
@@ -148,7 +148,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "4400.00",
     costPrice: "2400.00",
     isFeatured: true,
-    image: "/images/catalog/cashmere-relaxed-cardigan.jpg",
+    image: "/images/catalog/cashmere-relaxed-cardigan.webp",
     colors: [
       { name: "Terracotta", skuCode: "TER" },
       { name: "Cream", skuCode: "CRM" },
@@ -173,7 +173,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "2650.00",
     costPrice: "1350.00",
     isFeatured: false,
-    image: "/images/catalog/ribbed-merino-turtleneck.jpg",
+    image: "/images/catalog/ribbed-merino-turtleneck.webp",
     colors: [
       { name: "Sage", skuCode: "SAG" },
       { name: "Black", skuCode: "BLK" },
@@ -199,7 +199,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     compareAtPrice: "2800.00",
     costPrice: "1200.00",
     isFeatured: true,
-    image: "/images/catalog/fine-knit-collared-polo.jpg",
+    image: "/images/catalog/fine-knit-collared-polo.webp",
     colors: [
       { name: "Espresso", skuCode: "ESP" },
       { name: "Ivory", skuCode: "IVR" },
@@ -250,7 +250,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "4200.00",
     costPrice: "2250.00",
     isFeatured: false,
-    image: "/images/catalog/cropped-atelier-blazer.jpg",
+    image: "/images/catalog/cropped-atelier-blazer.webp",
     colors: [
       { name: "Charcoal", skuCode: "CHR" },
       { name: "Navy", skuCode: "NVY" },
@@ -275,7 +275,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "2350.00",
     costPrice: "1180.00",
     isFeatured: false,
-    image: "/images/catalog/cotton-utility-overshirt.jpg",
+    image: "/images/catalog/cotton-utility-overshirt.webp",
     colors: [
       { name: "Olive", skuCode: "OLV" },
       { name: "Beige", skuCode: "BGE" },
@@ -300,7 +300,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "2150.00",
     costPrice: "1050.00",
     isFeatured: true,
-    image: "/images/catalog/crisp-poplin-button-down.jpg",
+    image: "/images/catalog/crisp-poplin-button-down.webp",
     colors: [
       { name: "White", skuCode: "WHT" },
       { name: "Cream", skuCode: "CRM" },
@@ -351,7 +351,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     basePrice: "2750.00",
     costPrice: "1400.00",
     isFeatured: false,
-    image: "/images/catalog/tiered-linen-maxi-skirt.jpg",
+    image: "/images/catalog/tiered-linen-maxi-skirt.webp",
     colors: [
       { name: "Ivory", skuCode: "IVR" },
       { name: "Terracotta", skuCode: "TER" },
@@ -377,7 +377,7 @@ const CATALOG_ITEMS: CatalogItemDef[] = [
     compareAtPrice: "3250.00",
     costPrice: "1450.00",
     isFeatured: false,
-    image: "/images/catalog/structured-denim-midi-skirt.jpg",
+    image: "/images/catalog/structured-denim-midi-skirt.webp",
     colors: [
       { name: "Navy", skuCode: "NVY" },
       { name: "Black", skuCode: "BLK" },

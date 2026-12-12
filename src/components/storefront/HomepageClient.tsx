@@ -2,27 +2,46 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { Category, ProductListItem } from "@/types/api-contract";
 import { DressProductCard } from "./DressProductCard";
 import { useStorefront } from "./StorefrontProvider";
 
-export function HomepageClient() {
+export function HomepageClient({
+  initialCategories,
+  initialProducts,
+}: {
+  initialCategories?: Category[];
+  initialProducts?: ProductListItem[];
+}) {
   const { cms } = useStorefront();
-  const [categories, setCategories] = React.useState<Category[]>([]);
-  const [products, setProducts] = React.useState<ProductListItem[]>([]);
+  const [categories, setCategories] = React.useState<Category[]>(
+    initialCategories ?? []
+  );
+  const [products, setProducts] = React.useState<ProductListItem[]>(
+    initialProducts ?? []
+  );
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
-  const [loading, setLoading] = React.useState(true);
+  const [loading, setLoading] = React.useState(!initialProducts);
+  const [heroIndex, setHeroIndex] = React.useState(0);
+  const [heroLoaded, setHeroLoaded] = React.useState(false);
+  const heroImgRef = React.useRef<HTMLImageElement | null>(null);
+  const isInitialMountRef = React.useRef(true);
 
   React.useEffect(() => {
+    if (initialCategories && initialProducts) return;
     let active = true;
     Promise.all([
-      apiClient.getCategories().catch(() => [] as Category[]),
-      apiClient
-        .getProducts({ limit: 12, sort: "newest" })
-        .then((r) => r.items)
-        .catch(() => [] as ProductListItem[]),
+      initialCategories
+        ? Promise.resolve(initialCategories)
+        : apiClient.getCategories().catch(() => [] as Category[]),
+      initialProducts
+        ? Promise.resolve(initialProducts)
+        : apiClient
+            .getProducts({ limit: 12, sort: "newest" })
+            .then((r) => r.items)
+            .catch(() => [] as ProductListItem[]),
     ])
       .then(([cats, prods]) => {
         if (!active) return;
@@ -35,9 +54,13 @@ export function HomepageClient() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialCategories, initialProducts]);
 
   React.useEffect(() => {
+    if (isInitialMountRef.current) {
+      isInitialMountRef.current = false;
+      if (initialProducts && selectedCategory === "all") return;
+    }
     let active = true;
     setLoading(true);
     apiClient
@@ -58,20 +81,34 @@ export function HomepageClient() {
     return () => {
       active = false;
     };
-  }, [selectedCategory]);
+  }, [selectedCategory, initialProducts]);
 
-  const activeSlide = cms?.heroSlides[0] ?? null;
+  const slides = cms?.heroSlides ?? [];
+  const activeSlide = slides[heroIndex % Math.max(1, slides.length)] ?? null;
   const spotlightBanner = cms?.banners[0] ?? null;
+
+  React.useEffect(() => {
+    if (heroImgRef.current?.complete) {
+      setHeroLoaded(true);
+    }
+  }, [activeSlide?.desktopImageUrl]);
+
+  React.useEffect(() => {
+    if (slides.length <= 1) return;
+    const id = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % slides.length);
+    }, 6000);
+    return () => clearInterval(id);
+  }, [slides.length]);
 
   return (
     <div className="pb-20">
       {/* 1. Editorial Campaign Hero */}
       <section className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-12 lg:pt-8">
         {activeSlide ? (
-          <div className="grid overflow-hidden rounded-3xl border border-[var(--serein-border)] bg-[var(--serein-card)] lg:grid-cols-12">
+          <div className="grid overflow-hidden rounded-3xl border border-[var(--serein-border)] bg-[var(--serein-card)] lg:h-[540px] lg:grid-cols-12">
             <div className="flex flex-col justify-between p-8 sm:p-12 lg:col-span-5 lg:p-14">
-              <div className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-1 text-[11px] font-medium tracking-[0.12em] text-[var(--serein-muted)] uppercase">
-                <Sparkles className="h-3 w-3 text-[var(--serein-terracotta)]" />
+              <div className="inline-flex w-fit items-center rounded-full border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-1 text-[11px] font-medium tracking-[0.12em] text-[var(--serein-muted)] uppercase">
                 Atelier Edit
               </div>
 
@@ -86,7 +123,7 @@ export function HomepageClient() {
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <Link
                   href={activeSlide.ctaUrl ?? "/collections/all"}
                   className="inline-flex items-center gap-2 rounded-full bg-[var(--serein-ink)] px-6 py-3 text-xs font-semibold tracking-[0.12em] text-[var(--serein-bg)] uppercase transition-opacity hover:opacity-90"
@@ -94,14 +131,66 @@ export function HomepageClient() {
                   {activeSlide.ctaLabel ?? "Explore Collection"}
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
+
+                {slides.length > 1 ? (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setHeroIndex(
+                          (prev) => (prev - 1 + slides.length) % slides.length
+                        )
+                      }
+                      aria-label="Previous slide"
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--serein-border)] bg-[var(--serein-bg)] text-[var(--serein-ink)] hover:border-[var(--serein-ink)]"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <div className="flex items-center gap-1.5 px-1">
+                      {slides.map((s, i) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          aria-label={`Slide ${i + 1}`}
+                          onClick={() => setHeroIndex(i)}
+                          className={`h-1.5 rounded-full transition-all ${
+                            i === heroIndex % slides.length
+                              ? "w-5 bg-[var(--serein-ink)]"
+                              : "w-1.5 bg-[var(--serein-border)]"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setHeroIndex((prev) => (prev + 1) % slides.length)
+                      }
+                      aria-label="Next slide"
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--serein-border)] bg-[var(--serein-bg)] text-[var(--serein-ink)] hover:border-[var(--serein-ink)]"
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
 
-            <div className="relative min-h-[340px] bg-[var(--serein-card)] sm:min-h-[460px] lg:col-span-7 lg:min-h-[560px]">
+            <div className="relative h-[340px] bg-[var(--serein-card)] sm:h-[440px] lg:col-span-7 lg:h-[540px]">
+              {!heroLoaded ? (
+                <div className="absolute inset-0 animate-pulse bg-[var(--serein-card)]" />
+              ) : null}
               <img
+                ref={heroImgRef}
                 src={activeSlide.desktopImageUrl}
                 alt={activeSlide.title}
-                className="h-full w-full object-cover"
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                onLoad={() => setHeroLoaded(true)}
+                className={`h-full w-full object-cover object-center transition-opacity duration-300 ${
+                  heroLoaded ? "opacity-100" : "opacity-0"
+                }`}
               />
             </div>
           </div>
@@ -254,8 +343,12 @@ export function HomepageClient() {
           </div>
         ) : (
           <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 lg:gap-6">
-            {products.map((product) => (
-              <DressProductCard key={product.id} product={product} />
+            {products.map((product, idx) => (
+              <DressProductCard
+                key={product.id}
+                product={product}
+                priority={idx < 4}
+              />
             ))}
           </div>
         )}

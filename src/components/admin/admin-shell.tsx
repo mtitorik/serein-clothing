@@ -183,6 +183,7 @@ const PAGE_TITLES: Record<string, string> = {
 export function AdminShell({
   user,
   storeName = "Headless Commerce",
+  storeLogoUrl = null,
   liveCounts = {
     unbookedOrders: 0,
     pendingReturns: 0,
@@ -194,6 +195,7 @@ export function AdminShell({
 }: {
   user: { name: string; email: string; roleName: string; totpEnabled: boolean };
   storeName?: string;
+  storeLogoUrl?: string | null;
   liveCounts?: {
     unbookedOrders: number;
     pendingReturns: number;
@@ -284,9 +286,17 @@ export function AdminShell({
               onClick={() => setMobileOpen(false)}
               className="flex min-w-0 items-center gap-2"
             >
-              <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
-                {storeName.slice(0, 1).toUpperCase()}
-              </div>
+              {storeLogoUrl ? (
+                <img
+                  src={storeLogoUrl}
+                  alt={storeName}
+                  className="size-7 shrink-0 rounded-lg object-cover"
+                />
+              ) : (
+                <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+                  {storeName.slice(0, 1).toUpperCase()}
+                </div>
+              )}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold tracking-tight text-foreground">
                   {storeName}
@@ -299,9 +309,17 @@ export function AdminShell({
           ) : (
             <Link
               href="/admin"
-              className="mx-auto flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground"
+              className="mx-auto flex size-8 items-center justify-center overflow-hidden rounded-lg bg-primary text-xs font-bold text-primary-foreground"
             >
-              {storeName.slice(0, 1).toUpperCase()}
+              {storeLogoUrl ? (
+                <img
+                  src={storeLogoUrl}
+                  alt={storeName}
+                  className="size-8 object-cover"
+                />
+              ) : (
+                storeName.slice(0, 1).toUpperCase()
+              )}
             </Link>
           )}
 

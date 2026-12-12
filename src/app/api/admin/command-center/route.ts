@@ -85,6 +85,9 @@ function resolveAnalyticsSections(
   if (hasAny("traffic_overview")) {
     sections.add("traffic");
   }
+  if (hasAny("inventory_valuation")) {
+    sections.add("inventoryValuation");
+  }
 
   return Array.from(sections);
 }

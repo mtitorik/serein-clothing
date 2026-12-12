@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Check,
+  ChevronDown,
   ChevronUp,
   ClipboardPaste,
   CornerDownRight,
@@ -66,8 +67,12 @@ interface AdminVariant {
   sku: string;
   optionValuesJson: Record<string, string>;
   price: string;
+  compareAtPrice?: string | null;
   costPrice: string;
+  weightGrams?: number;
   imageUrl?: string | null;
+  isPreorder?: boolean;
+  isActive?: boolean;
   availableQty: number;
   reservedQty: number;
   lowStockThreshold?: number;
@@ -81,6 +86,7 @@ interface AdminProduct {
   slug: string;
   descriptionHtml?: string;
   basePrice: string;
+  compareAtPrice?: string | null;
   costPrice?: string | null;
   ogImageUrl?: string | null;
   categoryName: string;
@@ -89,6 +95,7 @@ interface AdminProduct {
   collections?: Array<{ id: string; name: string; badgeColor: string }>;
   isActive: boolean;
   isPreorder: boolean;
+  isFeatured?: boolean;
   totalAvailableStock: number;
   variants: AdminVariant[];
 }
@@ -107,6 +114,7 @@ interface VariantDraft {
   sku: string;
   optionValues: Record<string, string>;
   price: string;
+  compareAtPrice?: string | null;
   costPrice: string;
   weightGrams: number;
   initialStock: number;
@@ -324,18 +332,42 @@ export default function AdminCatalogPage() {
   const [bulkSpecText, setBulkSpecText] = React.useState("");
 
   // Product edit drawer
+  const [expandedProductIds, setExpandedProductIds] = React.useState<Set<string>>(
+    () => new Set()
+  );
   const [editingProduct, setEditingProduct] = React.useState<AdminProduct | null>(null);
+  const [editDetailLoading, setEditDetailLoading] = React.useState(false);
   const [editProdForm, setEditProdForm] = React.useState({
     title: "",
+    slug: "",
     categoryId: "",
     brandId: "",
     sellingPrice: "",
+    compareAtPrice: "",
     buyingPrice: "",
     descriptionHtml: "",
     ogImageUrl: "",
     isActive: true,
     isPreorder: false,
+    isFeatured: false,
+    seoTitle: "",
+    seoDescription: "",
     collectionIds: [] as string[],
+    options: [] as Array<{ name: string; valuesText: string }>,
+    specs: [] as Array<{ specKey: string; specValue: string }>,
+    variants: [] as Array<{
+      id?: string;
+      sku: string;
+      optionValuesText: string;
+      price: string;
+      compareAtPrice: string;
+      costPrice: string;
+      weightGrams: string;
+      imageUrl: string;
+      isPreorder: boolean;
+      isActive: boolean;
+      initialStock: string;
+    }>,
   });
 
   // Inline exact stock & price editors per variant
@@ -493,20 +525,116 @@ export default function AdminCatalogPage() {
     );
   }, [brands, brandSearch]);
 
+  function formatOptionValuesText(obj: Record<string, string>) {
+    return Object.entries(obj)
+      .map(([k, v]) => `${k}: ${v}`)
+      .join(", ");
+  }
+
+  function parseOptionValuesText(raw: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const part of raw.split(",")) {
+      const idx = part.indexOf(":");
+      if (idx > 0) {
+        const k = part.slice(0, idx).trim();
+        const v = part.slice(idx + 1).trim();
+        if (k && v) out[k] = v;
+      }
+    }
+    return out;
+  }
+
   function openEditProduct(p: AdminProduct) {
     setEditingProduct(p);
     setEditProdForm({
       title: p.title,
+      slug: p.slug,
       categoryId: p.categoryId,
       brandId: p.brandId ?? "",
       sellingPrice: p.basePrice,
+      compareAtPrice: p.compareAtPrice ?? "",
       buyingPrice: p.costPrice ?? "",
       descriptionHtml: p.descriptionHtml ?? "",
       ogImageUrl: p.ogImageUrl ?? "",
       isActive: p.isActive,
       isPreorder: p.isPreorder,
+      isFeatured: Boolean(p.isFeatured),
+      seoTitle: "",
+      seoDescription: "",
       collectionIds: p.collectionIds ?? [],
+      options: [],
+      specs: [],
+      variants: p.variants.map((v) => ({
+        id: v.id,
+        sku: v.sku,
+        optionValuesText: formatOptionValuesText(v.optionValuesJson ?? {}),
+        price: v.price,
+        compareAtPrice: "",
+        costPrice: v.costPrice ?? "0.00",
+        weightGrams: String(v.weightGrams ?? 0),
+        imageUrl: v.imageUrl ?? "",
+        isPreorder: Boolean(v.isPreorder),
+        isActive: v.isActive ?? true,
+        initialStock: String(v.availableQty ?? 0),
+      })),
     });
+
+    setEditDetailLoading(true);
+    void adminFetch<
+      AdminProduct & {
+        seoTitle?: string | null;
+        seoDescription?: string | null;
+        options?: Array<{ name: string; valuesJson: string[] }>;
+        specs?: Array<{ specKey: string; specValue: string }>;
+        variants?: Array<{
+          id: string;
+          sku: string;
+          optionValuesJson: Record<string, string>;
+          price: string;
+          compareAtPrice: string | null;
+          costPrice: string;
+          weightGrams: number;
+          imageUrl: string | null;
+          isPreorder: boolean;
+          isActive: boolean;
+          availableQty?: number;
+        }>;
+      }
+    >(`/api/admin/catalog/products/${p.id}`)
+      .then((detail) => {
+        setEditProdForm((prev) => ({
+          ...prev,
+          slug: detail.slug ?? prev.slug,
+          compareAtPrice: detail.compareAtPrice ?? "",
+          isFeatured: Boolean(detail.isFeatured),
+          seoTitle: detail.seoTitle ?? "",
+          seoDescription: detail.seoDescription ?? "",
+          collectionIds: detail.collectionIds ?? prev.collectionIds,
+          options: (detail.options ?? []).map((o) => ({
+            name: o.name,
+            valuesText: (o.valuesJson ?? []).join(", "),
+          })),
+          specs: (detail.specs ?? []).map((s) => ({
+            specKey: s.specKey,
+            specValue: s.specValue,
+          })),
+          variants: (detail.variants ?? []).map((v) => ({
+            id: v.id,
+            sku: v.sku,
+            optionValuesText: formatOptionValuesText(v.optionValuesJson ?? {}),
+            price: v.price,
+            compareAtPrice: v.compareAtPrice ?? "",
+            costPrice: v.costPrice ?? "0.00",
+            weightGrams: String(v.weightGrams ?? 0),
+            imageUrl: v.imageUrl ?? "",
+            isPreorder: Boolean(v.isPreorder),
+            isActive: v.isActive ?? true,
+            initialStock: String(v.availableQty ?? 0),
+          })),
+        }));
+      })
+      .catch(() => undefined)
+      .finally(() => setEditDetailLoading(false));
   }
 
   function startEditCategory(c: Category) {
@@ -1474,6 +1602,30 @@ export default function AdminCatalogPage() {
 
                       <div className="flex shrink-0 items-center gap-1">
                         <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 gap-1 px-2 text-xs text-muted-foreground"
+                          onClick={() =>
+                            setExpandedProductIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(p.id)) next.delete(p.id);
+                              else next.add(p.id);
+                              return next;
+                            })
+                          }
+                        >
+                          <span className="tabular-nums">
+                            {p.variants.length}{" "}
+                            {p.variants.length === 1 ? "variant" : "variants"}
+                          </span>
+                          <ChevronDown
+                            className={`size-3.5 transition-transform duration-200 ${
+                              expandedProductIds.has(p.id) ? "rotate-180" : ""
+                            }`}
+                          />
+                        </Button>
+                        <Button
                           size="icon"
                           variant="ghost"
                           title="Edit product"
@@ -1495,7 +1647,8 @@ export default function AdminCatalogPage() {
                       </div>
                     </div>
 
-                    <div className="grid gap-1.5 pt-1">
+                    <AnimatedCollapse open={expandedProductIds.has(p.id)}>
+                      <div className="grid gap-1.5 pt-1">
                       {p.variants.map((v) => {
                         const draftVal = stockDrafts[v.id] ?? "";
                         const isEditingPrice = editingPriceVariantId === v.id;
@@ -1642,9 +1795,10 @@ export default function AdminCatalogPage() {
                               </Button>
 
                               <Button
-                                size="sm"
+                                size="icon"
                                 variant="outline"
-                                className="h-6 px-2 text-[11px]"
+                                className="size-6"
+                                title="Add 1 item"
                                 onClick={() =>
                                   void runAction(async () => {
                                     await adminFetch(
@@ -1654,15 +1808,15 @@ export default function AdminCatalogPage() {
                                         body: JSON.stringify({
                                           variantId: v.id,
                                           mode: "delta",
-                                          quantity: 5,
-                                          note: "Quick +5 restock from admin",
+                                          quantity: 1,
+                                          note: "Quick +1 restock from admin",
                                         }),
                                       }
                                     );
-                                  }, `Added +5 stock to ${v.sku}.`)
+                                  }, `Added +1 stock to ${v.sku}.`)
                                 }
                               >
-                                +5
+                                <Plus className="size-3" />
                               </Button>
 
                               <form
@@ -1670,7 +1824,7 @@ export default function AdminCatalogPage() {
                                 onSubmit={(e) => {
                                   e.preventDefault();
                                   const qty = Number.parseInt(draftVal, 10);
-                                  if (Number.isNaN(qty) || qty < 0) return;
+                                  if (Number.isNaN(qty) || qty <= 0) return;
                                   void runAction(async () => {
                                     await adminFetch(
                                       "/api/admin/catalog/inventory/adjust",
@@ -1678,9 +1832,9 @@ export default function AdminCatalogPage() {
                                         method: "POST",
                                         body: JSON.stringify({
                                           variantId: v.id,
-                                          mode: "set",
+                                          mode: "delta",
                                           quantity: qty,
-                                          note: "Set exact stock from admin",
+                                          note: "Added stock from admin",
                                         }),
                                       }
                                     );
@@ -1689,13 +1843,13 @@ export default function AdminCatalogPage() {
                                       delete copy[v.id];
                                       return copy;
                                     });
-                                  }, `Set ${v.sku} stock to ${qty}.`);
+                                  }, `Added +${qty} stock to ${v.sku}.`);
                                 }}
                               >
                                 <Input
                                   type="number"
-                                  min={0}
-                                  placeholder="Set"
+                                  min={1}
+                                  placeholder="Add"
                                   className="h-6 w-14 px-1.5 text-[11px]"
                                   value={draftVal}
                                   onChange={(e) =>
@@ -1711,7 +1865,7 @@ export default function AdminCatalogPage() {
                                     size="icon"
                                     variant="secondary"
                                     className="size-6"
-                                    title="Apply exact stock"
+                                    title="Add stock"
                                   >
                                     <Check className="size-3" />
                                   </Button>
@@ -1721,7 +1875,8 @@ export default function AdminCatalogPage() {
                           </div>
                         );
                       })}
-                    </div>
+                      </div>
+                    </AnimatedCollapse>
                   </div>
                 ))
               )}
@@ -1732,9 +1887,9 @@ export default function AdminCatalogPage() {
           <SlideOverDrawer
             open={Boolean(editingProduct)}
             onClose={() => setEditingProduct(null)}
-            size="md"
+            size="lg"
             title={editingProduct ? `Edit: ${editingProduct.title}` : "Edit Product"}
-            subtitle={editingProduct ? `/${editingProduct.slug}` : undefined}
+            subtitle={editingProduct ? `/${editProdForm.slug || editingProduct.slug}` : undefined}
           >
             {editingProduct ? (
               <form
@@ -1748,15 +1903,60 @@ export default function AdminCatalogPage() {
                         method: "PATCH",
                         body: JSON.stringify({
                           title: editProdForm.title,
+                          slug: editProdForm.slug.trim() || undefined,
                           categoryId: editProdForm.categoryId,
                           brandId: editProdForm.brandId || null,
                           basePrice: editProdForm.sellingPrice,
+                          compareAtPrice: editProdForm.compareAtPrice || null,
                           costPrice: editProdForm.buyingPrice || null,
                           descriptionHtml: editProdForm.descriptionHtml,
                           ogImageUrl: editProdForm.ogImageUrl || null,
                           isActive: editProdForm.isActive,
                           isPreorder: editProdForm.isPreorder,
+                          isFeatured: editProdForm.isFeatured,
+                          seoTitle: editProdForm.seoTitle || null,
+                          seoDescription: editProdForm.seoDescription || null,
                           collectionIds: editProdForm.collectionIds,
+                          options: editProdForm.options
+                            .filter((o) => o.name.trim())
+                            .map((o, idx) => ({
+                              name: o.name.trim(),
+                              values: o.valuesText
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                              sortOrder: idx,
+                            })),
+                          specs: editProdForm.specs
+                            .filter((s) => s.specKey.trim() && s.specValue.trim())
+                            .map((s, idx) => ({
+                              specKey: s.specKey.trim(),
+                              specValue: s.specValue.trim(),
+                              sortOrder: idx,
+                            })),
+                          variants: editProdForm.variants
+                            .filter((v) => v.sku.trim())
+                            .map((v) => ({
+                              ...(v.id ? { id: v.id } : {}),
+                              sku: v.sku.trim(),
+                              optionValues: parseOptionValuesText(
+                                v.optionValuesText
+                              ),
+                              price: v.price || editProdForm.sellingPrice,
+                              compareAtPrice: v.compareAtPrice || null,
+                              costPrice: v.costPrice || "0.00",
+                              weightGrams: Number.parseInt(v.weightGrams || "0", 10) || 0,
+                              imageUrl: v.imageUrl.trim() || null,
+                              isPreorder: v.isPreorder,
+                              isActive: v.isActive,
+                              ...(!v.id
+                                ? {
+                                    initialStock:
+                                      Number.parseInt(v.initialStock || "0", 10) ||
+                                      0,
+                                  }
+                                : {}),
+                            })),
                         }),
                       }
                     );
@@ -1764,14 +1964,23 @@ export default function AdminCatalogPage() {
                   }, "Product updated.");
                 }}
               >
-                <FloatingInput
-                  required
-                  label="Product Title *"
-                  value={editProdForm.title}
-                  onChange={(e) =>
-                    setEditProdForm({ ...editProdForm, title: e.target.value })
-                  }
-                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FloatingInput
+                    required
+                    label="Product Title *"
+                    value={editProdForm.title}
+                    onChange={(e) =>
+                      setEditProdForm({ ...editProdForm, title: e.target.value })
+                    }
+                  />
+                  <FloatingInput
+                    label="URL Slug"
+                    value={editProdForm.slug}
+                    onChange={(e) =>
+                      setEditProdForm({ ...editProdForm, slug: e.target.value })
+                    }
+                  />
+                </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Select
@@ -1810,7 +2019,7 @@ export default function AdminCatalogPage() {
                   </Select>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-3">
                   <FloatingInput
                     required
                     type="number"
@@ -1822,6 +2031,19 @@ export default function AdminCatalogPage() {
                       setEditProdForm({
                         ...editProdForm,
                         sellingPrice: e.target.value,
+                      })
+                    }
+                  />
+                  <FloatingInput
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    label="Compare-At Price"
+                    value={editProdForm.compareAtPrice}
+                    onChange={(e) =>
+                      setEditProdForm({
+                        ...editProdForm,
+                        compareAtPrice: e.target.value,
                       })
                     }
                   />
@@ -1931,6 +2153,369 @@ export default function AdminCatalogPage() {
                     />
                     Allow Pre-Order
                   </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={editProdForm.isFeatured}
+                      onChange={(e) =>
+                        setEditProdForm({
+                          ...editProdForm,
+                          isFeatured: e.target.checked,
+                        })
+                      }
+                    />
+                    Featured
+                  </label>
+                </div>
+
+                {/* Product Options (Color, Size, etc.) */}
+                <div className="space-y-2 rounded-xl border border-border bg-secondary/20 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">
+                      Options {editDetailLoading ? "(Loading...)" : ""}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() =>
+                        setEditProdForm({
+                          ...editProdForm,
+                          options: [
+                            ...editProdForm.options,
+                            { name: "", valuesText: "" },
+                          ],
+                        })
+                      }
+                    >
+                      + Add Option
+                    </Button>
+                  </div>
+                  {editProdForm.options.map((opt, idx) => (
+                    <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                      <Input
+                        placeholder="Option name (e.g. Color)"
+                        value={opt.name}
+                        onChange={(e) => {
+                          const next = [...editProdForm.options];
+                          next[idx] = { ...opt, name: e.target.value };
+                          setEditProdForm({ ...editProdForm, options: next });
+                        }}
+                        className="h-8 text-xs sm:col-span-4"
+                      />
+                      <Input
+                        placeholder="Values comma-separated (e.g. Ivory, Black)"
+                        value={opt.valuesText}
+                        onChange={(e) => {
+                          const next = [...editProdForm.options];
+                          next[idx] = { ...opt, valuesText: e.target.value };
+                          setEditProdForm({ ...editProdForm, options: next });
+                        }}
+                        className="h-8 text-xs sm:col-span-7"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 px-2 text-xs sm:col-span-1"
+                        onClick={() =>
+                          setEditProdForm({
+                            ...editProdForm,
+                            options: editProdForm.options.filter(
+                              (_, i) => i !== idx
+                            ),
+                          })
+                        }
+                      >
+                        ×
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Variants */}
+                <div className="space-y-2 rounded-xl border border-border bg-secondary/20 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">
+                      Variants ({editProdForm.variants.length})
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() =>
+                        setEditProdForm({
+                          ...editProdForm,
+                          variants: [
+                            ...editProdForm.variants,
+                            {
+                              sku: "",
+                              optionValuesText: "Color: , Size: ",
+                              price: editProdForm.sellingPrice,
+                              compareAtPrice: editProdForm.compareAtPrice,
+                              costPrice: editProdForm.buyingPrice || "0.00",
+                              weightGrams: "250",
+                              imageUrl: editProdForm.ogImageUrl,
+                              isPreorder: editProdForm.isPreorder,
+                              isActive: true,
+                              initialStock: "10",
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      + Add Variant
+                    </Button>
+                  </div>
+                  <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                    {editProdForm.variants.map((v, idx) => (
+                      <div
+                        key={v.id ?? `new-${idx}`}
+                        className="space-y-2 rounded-lg border border-border bg-card p-2.5 text-xs"
+                      >
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <Input
+                            placeholder="SKU *"
+                            value={v.sku}
+                            onChange={(e) => {
+                              const next = [...editProdForm.variants];
+                              next[idx] = { ...v, sku: e.target.value };
+                              setEditProdForm({
+                                ...editProdForm,
+                                variants: next,
+                              });
+                            }}
+                            className="h-8 font-mono text-xs"
+                          />
+                          <Input
+                            placeholder="Color: Ivory, Size: M"
+                            value={v.optionValuesText}
+                            onChange={(e) => {
+                              const next = [...editProdForm.variants];
+                              next[idx] = {
+                                ...v,
+                                optionValuesText: e.target.value,
+                              };
+                              setEditProdForm({
+                                ...editProdForm,
+                                variants: next,
+                              });
+                            }}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-4">
+                          <Input
+                            type="number"
+                            step="0.01"
+                            placeholder="Price"
+                            value={v.price}
+                            onChange={(e) => {
+                              const next = [...editProdForm.variants];
+                              next[idx] = { ...v, price: e.target.value };
+                              setEditProdForm({
+                                ...editProdForm,
+                                variants: next,
+                              });
+                            }}
+                            className="h-8 text-xs"
+                          />
+                          <Input
+                            type="number"
+                            step="0.01"
+                            placeholder="Cost"
+                            value={v.costPrice}
+                            onChange={(e) => {
+                              const next = [...editProdForm.variants];
+                              next[idx] = { ...v, costPrice: e.target.value };
+                              setEditProdForm({
+                                ...editProdForm,
+                                variants: next,
+                              });
+                            }}
+                            className="h-8 text-xs"
+                          />
+                          <Input
+                            type="number"
+                            placeholder="Weight (g)"
+                            value={v.weightGrams}
+                            onChange={(e) => {
+                              const next = [...editProdForm.variants];
+                              next[idx] = { ...v, weightGrams: e.target.value };
+                              setEditProdForm({
+                                ...editProdForm,
+                                variants: next,
+                              });
+                            }}
+                            className="h-8 text-xs"
+                          />
+                          {!v.id ? (
+                            <Input
+                              type="number"
+                              placeholder="Initial Stock"
+                              value={v.initialStock}
+                              onChange={(e) => {
+                                const next = [...editProdForm.variants];
+                                next[idx] = {
+                                  ...v,
+                                  initialStock: e.target.value,
+                                };
+                                setEditProdForm({
+                                  ...editProdForm,
+                                  variants: next,
+                                });
+                              }}
+                              className="h-8 text-xs"
+                            />
+                          ) : (
+                            <div className="flex items-center gap-3 px-1">
+                              <label className="flex items-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  checked={v.isActive}
+                                  onChange={(e) => {
+                                    const next = [...editProdForm.variants];
+                                    next[idx] = {
+                                      ...v,
+                                      isActive: e.target.checked,
+                                    };
+                                    setEditProdForm({
+                                      ...editProdForm,
+                                      variants: next,
+                                    });
+                                  }}
+                                />
+                                Active
+                              </label>
+                              <label className="flex items-center gap-1">
+                                <input
+                                  type="checkbox"
+                                  checked={v.isPreorder}
+                                  onChange={(e) => {
+                                    const next = [...editProdForm.variants];
+                                    next[idx] = {
+                                      ...v,
+                                      isPreorder: e.target.checked,
+                                    };
+                                    setEditProdForm({
+                                      ...editProdForm,
+                                      variants: next,
+                                    });
+                                  }}
+                                />
+                                Preorder
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                        <Input
+                          placeholder="Variant Image URL (optional)"
+                          value={v.imageUrl}
+                          onChange={(e) => {
+                            const next = [...editProdForm.variants];
+                            next[idx] = { ...v, imageUrl: e.target.value };
+                            setEditProdForm({
+                              ...editProdForm,
+                              variants: next,
+                            });
+                          }}
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Specifications */}
+                <div className="space-y-2 rounded-xl border border-border bg-secondary/20 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-foreground">
+                      Specifications
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() =>
+                        setEditProdForm({
+                          ...editProdForm,
+                          specs: [
+                            ...editProdForm.specs,
+                            { specKey: "", specValue: "" },
+                          ],
+                        })
+                      }
+                    >
+                      + Add Spec
+                    </Button>
+                  </div>
+                  {editProdForm.specs.map((sp, idx) => (
+                    <div key={idx} className="grid gap-2 sm:grid-cols-12">
+                      <Input
+                        placeholder="Key (e.g. Fabric)"
+                        value={sp.specKey}
+                        onChange={(e) => {
+                          const next = [...editProdForm.specs];
+                          next[idx] = { ...sp, specKey: e.target.value };
+                          setEditProdForm({ ...editProdForm, specs: next });
+                        }}
+                        className="h-8 text-xs sm:col-span-4"
+                      />
+                      <Input
+                        placeholder="Value (e.g. 100% Mulberry Silk)"
+                        value={sp.specValue}
+                        onChange={(e) => {
+                          const next = [...editProdForm.specs];
+                          next[idx] = { ...sp, specValue: e.target.value };
+                          setEditProdForm({ ...editProdForm, specs: next });
+                        }}
+                        className="h-8 text-xs sm:col-span-7"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-8 px-2 text-xs sm:col-span-1"
+                        onClick={() =>
+                          setEditProdForm({
+                            ...editProdForm,
+                            specs: editProdForm.specs.filter(
+                              (_, i) => i !== idx
+                            ),
+                          })
+                        }
+                      >
+                        ×
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* SEO */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FloatingInput
+                    label="SEO Title"
+                    value={editProdForm.seoTitle}
+                    onChange={(e) =>
+                      setEditProdForm({
+                        ...editProdForm,
+                        seoTitle: e.target.value,
+                      })
+                    }
+                  />
+                  <FloatingInput
+                    label="SEO Description"
+                    value={editProdForm.seoDescription}
+                    onChange={(e) =>
+                      setEditProdForm({
+                        ...editProdForm,
+                        seoDescription: e.target.value,
+                      })
+                    }
+                  />
                 </div>
 
                 <div className="flex justify-end gap-2 border-t border-border pt-4">

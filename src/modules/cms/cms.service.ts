@@ -559,6 +559,9 @@ export async function getPublicCmsBundle() {
   return {
     store: {
       storeName: settings.storeName,
+      logoUrl:
+        (settings.notificationsConfigJson as { logoUrl?: string } | null)
+          ?.logoUrl ?? null,
       currencyCode: settings.currencyCode,
       currencySymbol: settings.currencySymbol,
       requirePrepaidDeliveryFee: settings.requirePrepaidDeliveryFee,

@@ -200,6 +200,25 @@ export async function getOrderReceiptById(
  * Customer / Guest order status lookup by order number + normalized phone.
  * Strictly returns `mode="customer"` payload (no COGS or internal staff data).
  */
+export async function listCustomerOrdersByPhone(phoneRaw: string) {
+  const phone = normalizePhone(phoneRaw);
+  return db
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      orderStatus: orders.orderStatus,
+      paymentStatus: orders.paymentStatus,
+      paymentMethod: orders.paymentMethod,
+      totalAmount: orders.totalAmount,
+      shippingFee: orders.shippingFee,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .where(eq(orders.customerPhone, phone))
+    .orderBy(desc(orders.createdAt))
+    .limit(25);
+}
+
 export async function getCustomerOrderReceipt(
   orderNumber: string,
   rawPhone: string

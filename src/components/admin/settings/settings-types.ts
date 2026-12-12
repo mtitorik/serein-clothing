@@ -1,4 +1,5 @@
 export interface ExtendedSettingsConfig {
+  logoUrl?: string;
   contact?: {
     supportPhone?: string;
     supportEmail?: string;

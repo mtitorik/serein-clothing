@@ -22,6 +22,7 @@ import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui
 import { FloatingInput, Input, Select } from "@/components/ui/input";
 import { BentoGrid } from "@/components/admin/bento-grid";
 import { ConfirmDeleteButton } from "@/components/admin/confirm-delete-button";
+import { ImageUploader } from "@/components/admin/image-uploader";
 import {
   CheckoutRulesBox,
   CurrencySettingsBox,
@@ -284,6 +285,84 @@ export default function AdminSettingsPage() {
     <div className="space-y-6">
       {/* Row 1: Modular Bento Setting Boxes */}
       <BentoGrid>
+        {/* Brand Identity & Website Logo */}
+        <Card className="md:col-span-3 xl:col-span-4 flex flex-col justify-between">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Building2 className="size-4 text-muted-foreground" />
+              Brand &amp; Website Logo
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex-1">
+            {!settings ? (
+              <div className="admin-shimmer h-32 rounded-xl" />
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const nextExt: ExtendedSettingsConfig = {
+                    ...ext,
+                    logoUrl: ext.logoUrl?.trim() ? ext.logoUrl.trim() : undefined,
+                  };
+                  setExt(nextExt);
+                  void savePartialSettings(
+                    "branding",
+                    {
+                      storeName: settings.storeName,
+                      notificationsConfigJson: nextExt,
+                    },
+                    "Brand name & website logo updated."
+                  );
+                }}
+                className="flex h-full flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <FloatingInput
+                    required
+                    label="Store / Website Name *"
+                    value={settings.storeName}
+                    onChange={(e) =>
+                      setSettings({ ...settings, storeName: e.target.value })
+                    }
+                  />
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Website Logo (shown in admin sidebar &amp; storefront)
+                    </p>
+                    <ImageUploader
+                      folder="branding"
+                      label="Upload Website Logo"
+                      value={ext.logoUrl ?? ""}
+                      onChange={(url) =>
+                        setExt({
+                          ...ext,
+                          logoUrl: url,
+                        })
+                      }
+                    />
+                    {ext.logoUrl ? (
+                      <button
+                        type="button"
+                        onClick={() => setExt({ ...ext, logoUrl: "" })}
+                        className="text-xs text-muted-foreground underline hover:text-foreground"
+                      >
+                        Remove logo (use letter badge)
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={savingSection === "branding"}
+                >
+                  {savingSection === "branding" ? "Saving..." : "Save Brand & Logo"}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+
         <CurrencySettingsBox
           settings={settings}
           onChange={setSettings}

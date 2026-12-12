@@ -147,6 +147,15 @@ export interface TrafficSummaryData {
   activePages?: Array<{ path: string; surface: string; visitors: number }>;
 }
 
+export interface InventoryValuationData {
+  totalUnits: number;
+  variantCount: number;
+  productCount: number;
+  totalSellingValue: number;
+  totalCostValue: number;
+  potentialProfit: number;
+}
+
 export interface RecentOrderItem {
   id: string;
   orderNumber: string;
@@ -208,6 +217,7 @@ export interface CommandCenterPayload {
     orderBreakdown?: OrderBreakdownData;
     wishlistSummary?: WishlistSummaryData;
     cartSummary?: CartSummaryData;
+    inventoryValuation?: InventoryValuationData;
     zonePerformance?: ZonePerformanceItem[];
     returnsSummary?: ReturnsSummaryData;
     customerLoyalty?: CustomerLoyaltyData;

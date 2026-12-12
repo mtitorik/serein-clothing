@@ -1,5 +1,6 @@
 export interface StorefrontStoreSettings {
   storeName: string;
+  logoUrl?: string | null;
   currencyCode: string;
   currencySymbol: string;
   requirePrepaidDeliveryFee: boolean;
@@ -55,6 +56,20 @@ export interface StaticPage {
   seoTitle: string | null;
   seoDescription: string | null;
   isPublished: boolean;
+}
+
+export interface StorefrontPopup {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  imageUrl: string | null;
+  ctaLabel: string | null;
+  ctaUrl: string | null;
+  couponCode: string | null;
+  triggerType: string;
+  triggerValue: number;
+  frequency: string;
+  targetPage: string;
 }
 
 export interface Category {
