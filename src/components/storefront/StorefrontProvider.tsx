@@ -30,6 +30,8 @@ interface StorefrontContextValue {
   setSearchOpen: (open: boolean) => void;
   wishlistOpen: boolean;
   setWishlistOpen: (open: boolean) => void;
+  accountOpen: boolean;
+  setAccountOpen: (open: boolean) => void;
   busyVariantId: string | null;
   refreshCart: () => Promise<void>;
   refreshWishlist: () => Promise<void>;
@@ -80,6 +82,7 @@ export function StorefrontProvider({
   const [checkoutOpen, setCheckoutOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [wishlistOpen, setWishlistOpen] = React.useState(false);
+  const [accountOpen, setAccountOpen] = React.useState(false);
   const [busyVariantId, setBusyVariantId] = React.useState<string | null>(null);
 
   const refreshCart = React.useCallback(async () => {
@@ -220,6 +223,8 @@ export function StorefrontProvider({
         setSearchOpen,
         wishlistOpen,
         setWishlistOpen,
+        accountOpen,
+        setAccountOpen,
         busyVariantId,
         refreshCart,
         refreshWishlist,

@@ -54,6 +54,7 @@ export interface OrderStatusReceiptData {
   amountDue: number;
   coinsEarnedLabel?: string | null;
   returnEligibilityLabel?: string | null;
+  canRequestReturn?: boolean;
   linkedExchangeOrderNumber?: string | null;
   journeySteps: OrderJourneyStep[];
 }
@@ -129,6 +130,7 @@ export interface ReceiptStoreSettings {
   currencySymbol: string;
   returnWindowDays: number;
   coinsPerCurrencyUnit: string;
+  refundsEnabled?: boolean;
 }
 
 function formatPaymentMethodLabel(
@@ -377,11 +379,17 @@ export function mapOrderToReceiptData(
       : null;
 
   let returnEligibilityLabel: string | null = null;
+  let canRequestReturn = false;
   if (order.deliveredAt) {
     const deadline = new Date(
       order.deliveredAt.getTime() + settings.returnWindowDays * 24 * 60 * 60 * 1000
     );
     const eligible = new Date() <= deadline;
+    canRequestReturn = Boolean(
+      settings.refundsEnabled !== false &&
+        order.orderStatus === "delivered" &&
+        eligible
+    );
     returnEligibilityLabel = eligible
       ? `Return/Exchange eligible until ${deadline.toLocaleDateString()}`
       : `Return window (${settings.returnWindowDays} days) ended ${deadline.toLocaleDateString()}`;
@@ -390,7 +398,8 @@ export function mapOrderToReceiptData(
   }
 
   return {
-    orderId: mode === "customer" ? undefined : order.id,
+    orderId: order.id,
+    canRequestReturn,
     storeName: settings.storeName,
     currencySymbol: settings.currencySymbol,
     orderNumber: order.orderNumber,

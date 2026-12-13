@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AccountDrawer } from "./AccountDrawer";
 import { WishlistDrawer } from "./WishlistDrawer";
 import { BagDrawer } from "./BagDrawer";
 import { CheckoutDrawer } from "./CheckoutDrawer";
@@ -26,6 +27,7 @@ export function StorefrontShell({
         <main className="flex-1">{children}</main>
         <Footer />
         <SearchCommandModal />
+        <AccountDrawer />
         <WishlistDrawer />
         <BagDrawer />
         <CheckoutDrawer />

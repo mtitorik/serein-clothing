@@ -7,6 +7,7 @@ import { CreditCard, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OrderStatusReceipt } from "@/components/orders/OrderStatusReceipt";
+import { ReturnRequestModal } from "@/components/storefront/ReturnRequestModal";
 import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { useStorefront } from "@/components/storefront/StorefrontProvider";
 import {
@@ -39,6 +40,7 @@ function OrderTrackContent() {
     "bkash" | "nagad" | "card" | "sslcommerz"
   >("bkash");
   const [paying, setPaying] = React.useState(false);
+  const [returnModalOpen, setReturnModalOpen] = React.useState(false);
 
   const performLookup = React.useCallback(
     async (ord: string, ph: string) => {
@@ -281,7 +283,21 @@ function OrderTrackContent() {
       </div>
 
       {receipt ? (
-        <OrderStatusReceipt data={receipt} mode="customer" />
+        <>
+          <OrderStatusReceipt
+            data={receipt}
+            mode="customer"
+            onRequestReturn={() => setReturnModalOpen(true)}
+          />
+          <ReturnRequestModal
+            open={returnModalOpen}
+            onClose={() => setReturnModalOpen(false)}
+            receipt={receipt}
+            onSubmitted={() => {
+              void performLookup(receipt.orderNumber, receipt.customerPhone);
+            }}
+          />
+        </>
       ) : null}
     </div>
   );

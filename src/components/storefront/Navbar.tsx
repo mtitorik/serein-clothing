@@ -12,8 +12,6 @@ import {
 } from "lucide-react";
 import { useStorefront } from "./StorefrontProvider";
 
-const SYSTEM_NAV_LINKS = [{ label: "Track Order", href: "/orders/track" }];
-
 export function Navbar() {
   const {
     cms,
@@ -23,22 +21,18 @@ export function Navbar() {
     setBagOpen,
     setSearchOpen,
     setWishlistOpen,
+    setAccountOpen,
   } = useStorefront();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
-  const navLinks = React.useMemo(() => {
-    const cmsHeader = (cms?.menus.header ?? []).map((m) => ({
-      label: m.label,
-      href: m.urlOrPath,
-    }));
-    const combined = [...cmsHeader];
-    for (const sysLink of SYSTEM_NAV_LINKS) {
-      if (!combined.some((l) => l.href === sysLink.href)) {
-        combined.push(sysLink);
-      }
-    }
-    return combined;
-  }, [cms?.menus.header]);
+  const navLinks = React.useMemo(
+    () =>
+      (cms?.menus.header ?? []).map((m) => ({
+        label: m.label,
+        href: m.urlOrPath,
+      })),
+    [cms?.menus.header]
+  );
 
   return (
     <>
@@ -116,8 +110,9 @@ export function Navbar() {
               ) : null}
             </button>
 
-            <Link
-              href="/account"
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
               aria-label={customer ? "My Account" : "Sign in"}
               className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-card)]"
             >
@@ -125,19 +120,24 @@ export function Navbar() {
               {customer ? (
                 <span className="absolute right-1.5 bottom-1.5 h-2 w-2 rounded-full bg-emerald-600 ring-2 ring-[var(--serein-bg)]" />
               ) : null}
-            </Link>
+            </button>
 
             <button
               type="button"
               onClick={() => setBagOpen(true)}
-              aria-label="Open shopping bag"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--serein-ink)] px-3.5 text-xs font-medium text-[var(--serein-bg)] transition-opacity hover:opacity-90"
+              aria-label={
+                cart.itemCount > 0
+                  ? `Open shopping bag (${cart.itemCount} items)`
+                  : "Open shopping bag"
+              }
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-card)]"
             >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Bag</span>
-              <span className="serein-tabular rounded-full bg-white/15 px-1.5 py-0.5 text-[11px]">
-                {cart.itemCount}
-              </span>
+              <ShoppingBag className="h-4 w-4" />
+              {cart.itemCount > 0 ? (
+                <span className="serein-tabular absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--serein-ink)] px-1 text-[10px] font-semibold text-[var(--serein-bg)] ring-2 ring-[var(--serein-bg)]">
+                  {cart.itemCount}
+                </span>
+              ) : null}
             </button>
           </div>
         </div>

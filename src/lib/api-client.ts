@@ -331,6 +331,40 @@ export const apiClient = {
       }>
     >("/orders/my"),
 
+  uploadReturnProof: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<{
+      mediaType: "image" | "video";
+      url: string;
+      sizeBytes: number;
+    }>("/returns/proofs", {
+      method: "POST",
+      body: form,
+      isFormData: true,
+    });
+  },
+  submitReturnRequest: (payload: {
+    orderId: string;
+    requestType: "return" | "exchange";
+    reason: string;
+    items: Array<{
+      orderItemId: string;
+      quantity: number;
+      restockItem?: boolean;
+      exchangeVariantId?: string | null;
+    }>;
+    proofs?: Array<{
+      mediaType: "image" | "video";
+      mediaUrl: string;
+      fileSizeBytes: number;
+    }>;
+  }) =>
+    request<{ id: string; status: string }>("/returns", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   // Analytics Funnel Events
   trackEvent: (payload: {
     eventType: AnalyticsEventType;

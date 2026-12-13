@@ -153,10 +153,12 @@ export function OrderStatusReceipt({
   data,
   mode = "customer",
   compact = false,
+  onRequestReturn,
 }: {
   data: OrderStatusReceiptData;
   mode?: ReceiptMode;
   compact?: boolean;
+  onRequestReturn?: () => void;
 }) {
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [showTrackingPanel, setShowTrackingPanel] = React.useState(false);
@@ -850,6 +852,18 @@ export function OrderStatusReceipt({
                         <span>{data.returnEligibilityLabel}</span>
                       </div>
                     ) : null}
+                    {mode === "customer" &&
+                    data.canRequestReturn &&
+                    onRequestReturn ? (
+                      <button
+                        type="button"
+                        onClick={onRequestReturn}
+                        className="mt-1 inline-flex w-fit items-center gap-1.5 rounded-full bg-foreground px-3.5 py-1.5 text-xs font-medium text-background transition-opacity hover:opacity-90 cursor-pointer"
+                      >
+                        <CornerUpLeft className="size-3.5" />
+                        Return / Exchange Product
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -870,6 +884,26 @@ export function OrderStatusReceipt({
                       </div>
                       <ChevronRight className="size-4 text-muted-foreground" />
                     </button>
+
+                    {mode === "customer" &&
+                    data.canRequestReturn &&
+                    onRequestReturn ? (
+                      <button
+                        type="button"
+                        onClick={onRequestReturn}
+                        className="flex items-center justify-between rounded-xl border border-border/60 bg-card p-3.5 text-left transition-colors hover:bg-accent cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex items-center justify-center rounded-lg bg-amber-500/10 p-2 text-amber-700">
+                            <CornerUpLeft className="size-4" />
+                          </div>
+                          <span className="text-sm font-medium text-foreground">
+                            Return / Exchange Product
+                          </span>
+                        </div>
+                        <ChevronRight className="size-4 text-muted-foreground" />
+                      </button>
+                    ) : null}
 
                     <button
                       type="button"

@@ -28,11 +28,24 @@ interface ReturnRequestRow {
     productTitle?: string;
     variantLabel?: string | null;
     sku?: string | null;
+    unitPrice?: string;
+    productId?: string | null;
     quantity: number;
     restockItem: boolean;
     exchangeVariantId: string | null;
   }>;
   proofs: Array<{ id: string; mediaType: string; mediaUrl: string }>;
+}
+
+interface CatalogVariantOption {
+  id: string;
+  productId: string;
+  productTitle: string;
+  sku: string;
+  label: string;
+  price: string;
+  availableQty: number;
+  isPreorder?: boolean;
 }
 
 type ReturnQueueTab = "all" | "requested" | "approved" | "exchanges" | "resolved";
@@ -44,6 +57,8 @@ export default function AdminReturnsPage() {
     null
   );
   const [restockMap, setRestockMap] = React.useState<Record<string, boolean>>({});
+  const [exchangeMap, setExchangeMap] = React.useState<Record<string, string>>({});
+  const [catalogVariants, setCatalogVariants] = React.useState<CatalogVariantOption[]>([]);
   const [refundMethod, setRefundMethod] = React.useState<
     "store_credit" | "manual_payout"
   >("store_credit");
@@ -54,7 +69,46 @@ export default function AdminReturnsPage() {
 
   const load = React.useCallback(async () => {
     try {
-      setRequests(await adminFetch<ReturnRequestRow[]>("/api/admin/returns"));
+      const [retRows, prodRows] = await Promise.all([
+        adminFetch<ReturnRequestRow[]>("/api/admin/returns"),
+        adminFetch<
+          Array<{
+            id: string;
+            title: string;
+            variants: Array<{
+              id: string;
+              sku: string;
+              optionValuesJson: Record<string, string>;
+              price: string;
+              availableQty: number;
+              isActive?: boolean;
+              isPreorder?: boolean;
+            }>;
+          }>
+        >("/api/admin/catalog/products").catch(() => []),
+      ]);
+      setRequests(retRows);
+      const flat: CatalogVariantOption[] = [];
+      for (const p of prodRows) {
+        for (const v of p.variants ?? []) {
+          if (v.isActive === false) continue;
+          const label =
+            Object.entries(v.optionValuesJson ?? {})
+              .map(([k, val]) => `${k}: ${val}`)
+              .join(" / ") || "Default";
+          flat.push({
+            id: v.id,
+            productId: p.id,
+            productTitle: p.title,
+            sku: v.sku,
+            label,
+            price: v.price,
+            availableQty: v.availableQty,
+            isPreorder: v.isPreorder,
+          });
+        }
+      }
+      setCatalogVariants(flat);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load returns");
     }
@@ -67,10 +121,13 @@ export default function AdminReturnsPage() {
   function openReviewDrawer(row: ReturnRequestRow) {
     setActiveReturn(row);
     const map: Record<string, boolean> = {};
+    const exMap: Record<string, string> = {};
     for (const item of row.items) {
       map[item.id] = item.restockItem;
+      exMap[item.id] = item.exchangeVariantId ?? "";
     }
     setRestockMap(map);
+    setExchangeMap(exMap);
     setRefundMethod(
       row.refundMethod === "manual_payout" ? "manual_payout" : "store_credit"
     );
@@ -85,25 +142,40 @@ export default function AdminReturnsPage() {
     setError(null);
     setNotice(null);
     try {
-      await adminFetch(`/api/admin/returns/${row.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          decision,
-          restockOverrides: row.items.map((item) => ({
-            returnItemId: item.id,
-            restockItem: Boolean(restockMap[item.id]),
-          })),
-          ...(decision !== "rejected" && Number(refundAmount) > 0
-            ? {
-                refundMethod,
-                refundAmount: Number(refundAmount),
-                payoutReference:
-                  refundMethod === "manual_payout" ? payoutRef : null,
-              }
-            : {}),
-        }),
-      });
-      setNotice(`Return request for ${row.orderNumber} marked ${decision}.`);
+      const res = await adminFetch<{ exchangeOrderId?: string | null }>(
+        `/api/admin/returns/${row.id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            decision,
+            restockOverrides: row.items.map((item) => ({
+              returnItemId: item.id,
+              restockItem: Boolean(restockMap[item.id]),
+            })),
+            ...(row.requestType === "exchange" && decision !== "rejected"
+              ? {
+                  exchangeOverrides: row.items.map((item) => ({
+                    returnItemId: item.id,
+                    exchangeVariantId: exchangeMap[item.id] || null,
+                  })),
+                }
+              : {}),
+            ...(decision !== "rejected" && Number(refundAmount) > 0
+              ? {
+                  refundMethod,
+                  refundAmount: Number(refundAmount),
+                  payoutReference:
+                    refundMethod === "manual_payout" ? payoutRef : null,
+                }
+              : {}),
+          }),
+        }
+      );
+      setNotice(
+        res.exchangeOrderId
+          ? `Exchange order created and ${row.orderNumber} marked ${decision}.`
+          : `Return request for ${row.orderNumber} marked ${decision}.`
+      );
       setActiveReturn(null);
       setRefundAmount("");
       setPayoutRef("");
@@ -306,84 +378,248 @@ export default function AdminReturnsPage() {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Items &amp; Restock Inspection
                 </h3>
-                {activeReturn.items.map((item) => (
-                  <label
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">
-                        {item.productTitle ?? "Order Item"}
-                        {item.variantLabel ? ` (${item.variantLabel})` : ""}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {item.sku ? `${item.sku} · ` : ""}Qty{" "}
-                        <strong className="tabular-nums text-foreground">
-                          {item.quantity}
-                        </strong>{" "}
-                        · Restock to inventory
-                      </p>
+                {activeReturn.items.map((item) => {
+                  const sameProductVariants = item.productId
+                    ? catalogVariants.filter((v) => v.productId === item.productId)
+                    : [];
+                  const otherVariants = item.productId
+                    ? catalogVariants.filter((v) => v.productId !== item.productId)
+                    : catalogVariants;
+                  return (
+                    <div
+                      key={item.id}
+                      className="space-y-2 rounded-xl border border-border bg-secondary/40 px-3.5 py-2.5 text-xs"
+                    >
+                      <label className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">
+                            {item.productTitle ?? "Order Item"}
+                            {item.variantLabel ? ` (${item.variantLabel})` : ""}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {item.sku ? `${item.sku} · ` : ""}Qty{" "}
+                            <strong className="tabular-nums text-foreground">
+                              {item.quantity}
+                            </strong>{" "}
+                            · Restock to inventory
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          disabled={
+                            activeReturn.status === "completed" ||
+                            activeReturn.status === "rejected"
+                          }
+                          checked={Boolean(restockMap[item.id])}
+                          onChange={(e) =>
+                            setRestockMap({
+                              ...restockMap,
+                              [item.id]: e.target.checked,
+                            })
+                          }
+                        />
+                      </label>
+
+                      {activeReturn.requestType === "exchange" ? (
+                        <div className="space-y-1 border-t border-border/60 pt-2">
+                          <p className="text-[11px] font-medium text-muted-foreground">
+                            Replacement Variant
+                          </p>
+                          <Select
+                            disabled={
+                              activeReturn.status === "completed" ||
+                              activeReturn.status === "rejected"
+                            }
+                            value={exchangeMap[item.id] ?? ""}
+                            onChange={(e) =>
+                              setExchangeMap({
+                                ...exchangeMap,
+                                [item.id]: e.target.value,
+                              })
+                            }
+                          >
+                            <option value="">
+                              -- Select replacement size / color --
+                            </option>
+                            {sameProductVariants.length > 0 ? (
+                              <optgroup label="Same Product Variants">
+                                {sameProductVariants.map((v) => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.label} ({v.sku}) · ৳{v.price} · Stock:{" "}
+                                    {v.availableQty}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ) : null}
+                            {otherVariants.length > 0 ? (
+                              <optgroup label="Other Catalog Variants">
+                                {otherVariants.map((v) => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.productTitle} — {v.label} ({v.sku}) · ৳
+                                    {v.price} · Stock: {v.availableQty}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ) : null}
+                          </Select>
+                        </div>
+                      ) : null}
                     </div>
-                    <input
-                      type="checkbox"
-                      disabled={activeReturn.status !== "requested"}
-                      checked={Boolean(restockMap[item.id])}
-                      onChange={(e) =>
-                        setRestockMap({
-                          ...restockMap,
-                          [item.id]: e.target.checked,
-                        })
-                      }
-                    />
-                  </label>
-                ))}
+                  );
+                })}
               </div>
 
-              <div className="space-y-3 border-t border-border pt-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Manual Refund Mode (Zero Auto-Payouts)
-                </h3>
-                <Select
-                  disabled={activeReturn.status !== "requested"}
-                  value={refundMethod}
-                  onChange={(e) =>
-                    setRefundMethod(
-                      e.target.value as "store_credit" | "manual_payout"
-                    )
-                  }
-                >
-                  <option value="store_credit">
-                    Store Credit (Phone Wallet)
-                  </option>
-                  <option value="manual_payout">
-                    Manual Payout (bKash / Nagad / Bank Ref)
-                  </option>
-                </Select>
-                <Input
-                  type="number"
-                  step="0.01"
-                  disabled={activeReturn.status !== "requested"}
-                  placeholder="Refund Amount (optional)"
-                  value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                />
-                {refundMethod === "manual_payout" ? (
+              {activeReturn.requestType === "exchange" ? (
+                <div className="space-y-2 rounded-xl border border-border bg-secondary/30 p-3.5 text-xs">
+                  <h3 className="font-semibold uppercase tracking-wider text-muted-foreground">
+                    Exchange Order Summary
+                  </h3>
+                  {(() => {
+                    const returnedVal = activeReturn.items.reduce(
+                      (sum, i) =>
+                        sum + Number.parseFloat(i.unitPrice ?? "0") * i.quantity,
+                      0
+                    );
+                    const newVal = activeReturn.items.reduce((sum, i) => {
+                      const sel = catalogVariants.find(
+                        (v) => v.id === exchangeMap[i.id]
+                      );
+                      return (
+                        sum +
+                        (sel ? Number.parseFloat(sel.price) * i.quantity : 0)
+                      );
+                    }, 0);
+                    const diff = Math.round((newVal - returnedVal) * 100) / 100;
+                    const hasSelection = activeReturn.items.some((i) =>
+                      Boolean(exchangeMap[i.id])
+                    );
+                    return (
+                      <div className="space-y-1 text-muted-foreground">
+                        <div className="flex justify-between">
+                          <span>Returned Item Value:</span>
+                          <span className="tabular-nums font-medium text-foreground">
+                            ৳{returnedVal.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>Replacement Value:</span>
+                          <span className="tabular-nums font-medium text-foreground">
+                            {hasSelection ? `৳${newVal.toLocaleString()}` : "—"}
+                          </span>
+                        </div>
+                        {hasSelection ? (
+                          <div className="flex justify-between border-t border-border/60 pt-1 font-medium text-foreground">
+                            <span>Price Difference:</span>
+                            <span className="tabular-nums">
+                              {diff === 0
+                                ? "Even Exchange (৳0)"
+                                : diff > 0
+                                  ? `Customer pays +৳${diff.toLocaleString()} COD`
+                                  : `৳${Math.abs(diff).toLocaleString()} lower price`}
+                            </span>
+                          </div>
+                        ) : null}
+                        <p className="pt-1 text-[11px]">
+                          Approving deducts replacement stock and generates a linked{" "}
+                          <span className="font-mono">EXC-</span> order in Orders.
+                        </p>
+                      </div>
+                    );
+                  })()}
+                </div>
+              ) : (
+                <div className="space-y-3 border-t border-border pt-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Manual Refund Mode (Zero Auto-Payouts)
+                  </h3>
+                  <Select
+                    disabled={
+                      activeReturn.status === "completed" ||
+                      activeReturn.status === "rejected"
+                    }
+                    value={refundMethod}
+                    onChange={(e) =>
+                      setRefundMethod(
+                        e.target.value as "store_credit" | "manual_payout"
+                      )
+                    }
+                  >
+                    <option value="store_credit">
+                      Store Credit (Phone Wallet)
+                    </option>
+                    <option value="manual_payout">
+                      Manual Payout (bKash / Nagad / Bank Ref)
+                    </option>
+                  </Select>
                   <Input
-                    disabled={activeReturn.status !== "requested"}
-                    placeholder="Transfer Reference ID (e.g. bKash TrxID)"
-                    value={payoutRef}
-                    onChange={(e) => setPayoutRef(e.target.value)}
+                    type="number"
+                    step="0.01"
+                    disabled={
+                      activeReturn.status === "completed" ||
+                      activeReturn.status === "rejected"
+                    }
+                    placeholder="Refund Amount (optional)"
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
                   />
-                ) : null}
-              </div>
+                  {refundMethod === "manual_payout" ? (
+                    <Input
+                      disabled={
+                        activeReturn.status === "completed" ||
+                        activeReturn.status === "rejected"
+                      }
+                      placeholder="Transfer Reference ID (e.g. bKash TrxID)"
+                      value={payoutRef}
+                      onChange={(e) => setPayoutRef(e.target.value)}
+                    />
+                  ) : null}
+                </div>
+              )}
+
+              {activeReturn.status === "approved" ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-300">
+                  <strong>Awaiting Warehouse Return:</strong> Arrange pickup or
+                  wait for the parcel. Inspect the item on arrival, toggle{" "}
+                  <em>Restock</em> if resellable, then click{" "}
+                  <strong>Mark Received</strong> below.
+                </div>
+              ) : null}
 
               {activeReturn.status === "requested" ? (
+                <div className="space-y-2 pt-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      className="flex-1"
+                      onClick={() => void resolve(activeReturn, "approved")}
+                    >
+                      Approve (Await Warehouse Return)
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() => void resolve(activeReturn, "rejected")}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void resolve(activeReturn, "completed")}
+                  >
+                    {activeReturn.requestType === "exchange"
+                      ? "Already Received — Create Exchange Order Now"
+                      : "Already Received — Complete & Refund Now"}
+                  </Button>
+                </div>
+              ) : activeReturn.status === "approved" ? (
                 <div className="flex flex-wrap gap-2 pt-2">
                   <Button
                     className="flex-1"
                     onClick={() => void resolve(activeReturn, "completed")}
                   >
-                    Approve &amp; Complete
+                    {activeReturn.requestType === "exchange"
+                      ? "Mark Received & Create Exchange Order"
+                      : "Mark Received & Complete"}
                   </Button>
                   <Button
                     variant="outline"

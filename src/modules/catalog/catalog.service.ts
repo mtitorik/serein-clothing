@@ -819,6 +819,72 @@ export async function createPublicReview(
 
 // ---------- Public Storefront Catalog Queries ----------
 
+function scoreFieldMatch(text: string, token: string, wordStartWeight: number, substringWeight: number): number {
+  if (!text) return 0;
+  const words = text.split(/[\s\-_/.,]+/).filter(Boolean);
+  if (words.some((w) => w.startsWith(token))) return wordStartWeight;
+  if (text.includes(token)) return substringWeight;
+  return 0;
+}
+
+function scoreProductSearch(input: {
+  title: string;
+  slug: string;
+  descriptionHtml: string | null;
+  categoryName: string;
+  brandName: string;
+  variants: Array<{ sku: string; optionValues: unknown }>;
+  tokens: string[];
+  fullQuery: string;
+}): number {
+  const titleLower = input.title.toLowerCase();
+  const slugLower = input.slug.toLowerCase();
+  const categoryLower = input.categoryName.toLowerCase();
+  const brandLower = input.brandName.toLowerCase();
+  const descLower = (input.descriptionHtml ?? "")
+    .replace(/<[^>]+>/g, " ")
+    .toLowerCase();
+  const variantText = input.variants
+    .map((v) => {
+      const opts =
+        v.optionValues && typeof v.optionValues === "object"
+          ? Object.values(v.optionValues as Record<string, unknown>).join(" ")
+          : "";
+      return `${v.sku} ${opts}`;
+    })
+    .join(" ")
+    .toLowerCase();
+
+  let totalScore = 0;
+
+  for (const token of input.tokens) {
+    let tokenScore = 0;
+    if (titleLower.startsWith(token)) {
+      tokenScore += 120;
+    } else {
+      tokenScore += scoreFieldMatch(titleLower, token, 80, 20);
+    }
+    tokenScore += scoreFieldMatch(slugLower, token, 30, 10);
+    tokenScore += scoreFieldMatch(categoryLower, token, 50, 15);
+    tokenScore += scoreFieldMatch(brandLower, token, 40, 10);
+    tokenScore += scoreFieldMatch(variantText, token, 35, 10);
+    tokenScore += scoreFieldMatch(descLower, token, 20, 5);
+
+    if (tokenScore === 0) {
+      return 0;
+    }
+    totalScore += tokenScore;
+  }
+
+  if (titleLower.startsWith(input.fullQuery)) {
+    totalScore += 60;
+  } else if (titleLower.includes(input.fullQuery)) {
+    totalScore += 30;
+  }
+
+  return totalScore;
+}
+
 export async function listPublicProducts(filters: {
   categorySlug?: string;
   brandSlug?: string;
@@ -859,12 +925,7 @@ export async function listPublicProducts(filters: {
     conditions.push(eq(products.brandId, brand.id));
   }
 
-  if (filters.search) {
-    const pattern = `%${filters.search.trim()}%`;
-    conditions.push(
-      or(ilike(products.title, pattern), ilike(products.slug, pattern))!
-    );
-  }
+  const searchQuery = filters.search?.trim() ?? "";
 
   if (filters.minPrice !== undefined) {
     conditions.push(gte(products.basePrice, filters.minPrice.toFixed(2)));
@@ -898,7 +959,7 @@ export async function listPublicProducts(filters: {
   const defaultWarehouse = await getDefaultWarehouse(db);
   const productIds = matchedProducts.map((p) => p.id);
 
-  const [variants, levels] = await Promise.all([
+  const [variants, levels, allCategories, allBrands] = await Promise.all([
     db
       .select()
       .from(productVariants)
@@ -912,9 +973,21 @@ export async function listPublicProducts(filters: {
       .select()
       .from(inventoryLevels)
       .where(eq(inventoryLevels.warehouseId, defaultWarehouse.id)),
+    searchQuery
+      ? db.select({ id: categories.id, name: categories.name }).from(categories)
+      : Promise.resolve([]),
+    searchQuery
+      ? db.select({ id: brands.id, name: brands.name }).from(brands)
+      : Promise.resolve([]),
   ]);
 
   const levelMap = new Map(levels.map((l) => [l.variantId, l.availableQty]));
+  const categoryNameMap = new Map(allCategories.map((c) => [c.id, c.name]));
+  const brandNameMap = new Map(allBrands.map((b) => [b.id, b.name]));
+
+  const searchTokens = searchQuery
+    ? searchQuery.toLowerCase().split(/\s+/).filter(Boolean)
+    : [];
 
   let enriched = matchedProducts.map((p) => {
     const pVariants = variants
@@ -933,6 +1006,20 @@ export async function listPublicProducts(filters: {
     const sellableStock = pVariants.reduce((sum, v) => sum + v.availableQty, 0);
     const inStock = sellableStock > 0 || p.isPreorder || pVariants.some((v) => v.isPreorder);
 
+    const searchScore =
+      searchTokens.length > 0
+        ? scoreProductSearch({
+            title: p.title,
+            slug: p.slug,
+            descriptionHtml: p.descriptionHtml,
+            categoryName: p.categoryId ? categoryNameMap.get(p.categoryId) ?? "" : "",
+            brandName: p.brandId ? brandNameMap.get(p.brandId) ?? "" : "",
+            variants: pVariants,
+            tokens: searchTokens,
+            fullQuery: searchQuery.toLowerCase(),
+          })
+        : 1;
+
     return {
       id: p.id,
       title: p.title,
@@ -945,8 +1032,16 @@ export async function listPublicProducts(filters: {
       inStock,
       sellableStock,
       variants: pVariants,
+      _searchScore: searchScore,
     };
   });
+
+  if (searchTokens.length > 0) {
+    enriched = enriched.filter((p) => p._searchScore > 0);
+    if (!filters.sort || filters.sort === "newest") {
+      enriched.sort((a, b) => b._searchScore - a._searchScore);
+    }
+  }
 
   if (filters.inStockOnly) {
     enriched = enriched.filter((p) => p.inStock);
@@ -954,7 +1049,11 @@ export async function listPublicProducts(filters: {
 
   const total = enriched.length;
   const start = (page - 1) * limit;
-  const items = enriched.slice(start, start + limit);
+  const items = enriched.slice(start, start + limit).map((item) => {
+    const { _searchScore, ...rest } = item;
+    void _searchScore;
+    return rest;
+  });
 
   return {
     items,

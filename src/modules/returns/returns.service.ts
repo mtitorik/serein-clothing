@@ -57,6 +57,14 @@ export const resolveReturnRequestSchema = z.object({
       })
     )
     .optional(),
+  exchangeOverrides: z
+    .array(
+      z.object({
+        returnItemId: z.string().uuid(),
+        exchangeVariantId: z.string().uuid().nullable(),
+      })
+    )
+    .optional(),
   refundMethod: z.enum(["store_credit", "manual_payout"]).nullable().optional(),
   refundAmount: z.number().min(0).optional(),
   payoutReference: z.string().max(160).nullable().optional(),
@@ -85,9 +93,12 @@ export async function listAdminReturnRequests() {
         productTitle: orderItems.productTitleSnapshot,
         variantLabel: orderItems.variantLabelSnapshot,
         sku: orderItems.skuSnapshot,
+        unitPrice: orderItems.unitPrice,
+        productId: productVariants.productId,
       })
       .from(returnItems)
       .leftJoin(orderItems, eq(returnItems.orderItemId, orderItems.id))
+      .leftJoin(productVariants, eq(orderItems.variantId, productVariants.id))
       .where(inArray(returnItems.returnRequestId, ids)),
     db
       .select()
@@ -100,6 +111,8 @@ export async function listAdminReturnRequests() {
     productTitle: row.productTitle ?? "Order Item",
     variantLabel: row.variantLabel ?? null,
     sku: row.sku ?? null,
+    unitPrice: row.unitPrice ?? "0.00",
+    productId: row.productId ?? null,
   }));
 
   return requests.map((r) => ({
@@ -314,6 +327,54 @@ export async function resolveReturnRequest(
       }
     }
 
+    // Apply any per-item exchange variant overrides
+    if (input.exchangeOverrides) {
+      for (const ov of input.exchangeOverrides) {
+        await tx
+          .update(returnItems)
+          .set({ exchangeVariantId: ov.exchangeVariantId })
+          .where(eq(returnItems.id, ov.returnItemId));
+      }
+    }
+
+    // Stage 1: Approve for return pickup / await physical warehouse arrival.
+    // Do NOT restock inventory, issue refunds, or create exchange orders yet.
+    if (input.decision === "approved") {
+      if (req.status === "approved") {
+        return { returnRequest: req };
+      }
+
+      const [approved] = await tx
+        .update(returnRequests)
+        .set({ status: "approved" })
+        .where(eq(returnRequests.id, req.id))
+        .returning();
+
+      await tx
+        .update(orders)
+        .set({
+          orderStatus: "pending_restock_inspection",
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, order.id));
+
+      await writeAuditLog(tx, {
+        actorType: "staff",
+        actorId: ctx.staffUserId,
+        action: "RETURN_REQUEST_APPROVED",
+        entityType: "return_request",
+        entityId: req.id,
+        beforeJson: { status: req.status, orderStatus: order.orderStatus },
+        afterJson: {
+          status: "approved",
+          orderStatus: "pending_restock_inspection",
+        },
+        ipAddress: ctx.ipAddress ?? null,
+      });
+
+      return { returnRequest: approved! };
+    }
+
     const rItems = await tx
       .select()
       .from(returnItems)
@@ -360,6 +421,14 @@ export async function resolveReturnRequest(
       const exchangeVariantIds = rItems
         .map((ri) => ri.exchangeVariantId)
         .filter((id): id is string => Boolean(id));
+
+      if (exchangeVariantIds.length === 0) {
+        throw new AppError(
+          "Please select a replacement variant for at least one exchange item before approving.",
+          400,
+          "EXCHANGE_VARIANT_REQUIRED"
+        );
+      }
 
       if (exchangeVariantIds.length > 0) {
         const newVariants = await tx
