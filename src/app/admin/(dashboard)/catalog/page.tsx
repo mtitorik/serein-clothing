@@ -20,7 +20,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { adminFetch } from "@/lib/admin-client";
+import { adminFetch, adminGetCached } from "@/lib/admin-client";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FloatingInput, Input, Select, Textarea } from "@/components/ui/input";
@@ -392,11 +392,11 @@ export default function AdminCatalogPage() {
   const loadAll = React.useCallback(async () => {
     try {
       const [c, b, cols, p, r] = await Promise.all([
-        adminFetch<Category[]>("/api/admin/catalog/categories"),
-        adminFetch<Brand[]>("/api/admin/catalog/brands"),
-        adminFetch<CollectionOption[]>("/api/admin/catalog/collections"),
-        adminFetch<AdminProduct[]>("/api/admin/catalog/products"),
-        adminFetch<AdminReview[]>("/api/admin/catalog/reviews"),
+        adminGetCached<Category[]>("/api/admin/catalog/categories"),
+        adminGetCached<Brand[]>("/api/admin/catalog/brands"),
+        adminGetCached<CollectionOption[]>("/api/admin/catalog/collections"),
+        adminGetCached<AdminProduct[]>("/api/admin/catalog/products"),
+        adminGetCached<AdminReview[]>("/api/admin/catalog/reviews"),
       ]);
       setCategories(c);
       setBrands(b);

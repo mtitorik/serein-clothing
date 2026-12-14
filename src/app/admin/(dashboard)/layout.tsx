@@ -9,7 +9,7 @@ import { getStoreSettings } from "@/modules/cms/cms.service";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 async function getSidebarLiveCounts() {
-  return getOrSetCache("admin:sidebar-counts", 15_000, async () => {
+  return getOrSetCache("admin:sidebar-counts", 30_000, async () => {
     const now = new Date();
     const result = await db.execute(sql`
       SELECT

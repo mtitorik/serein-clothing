@@ -5,8 +5,15 @@ import { getCurrentAdmin } from "@/lib/admin-auth";
 import {
   DEFAULT_DASHBOARD_LAYOUT,
   mergeDashboardLayout,
+  type DashboardWidgetId,
 } from "@/lib/dashboard-layout";
+import { getCommandCenterData } from "@/modules/analytics/command-center.service";
+import { getSystemHealthSummary } from "@/modules/health/health.service";
 import { OverviewClient } from "@/components/admin/overview/overview-client";
+import type {
+  CommandCenterPayload,
+  OverviewHealthSnapshot,
+} from "@/components/admin/overview/overview-types";
 
 export default async function AdminCommandCenterPage() {
   const session = await getCurrentAdmin();
@@ -21,5 +28,35 @@ export default async function AdminCommandCenterPage() {
     initialLayout = mergeDashboardLayout(row?.layoutJson ?? null);
   }
 
-  return <OverviewClient initialLayout={initialLayout} />;
+  const visibleWidgets = initialLayout.widgets
+    .filter((w) => !w.hidden)
+    .map((w) => w.id as DashboardWidgetId);
+  const widgetSet = new Set<DashboardWidgetId>(visibleWidgets);
+  const needsHealth = widgetSet.has("traffic_overview");
+
+  const [initialDataRaw, initialHealthRaw] = await Promise.all([
+    getCommandCenterData({ days: 30, widgetSet }).catch(() => null),
+    needsHealth
+      ? getSystemHealthSummary({
+          surface: "all",
+          range: "24h",
+          includeStorefrontPing: false,
+        }).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const initialData = initialDataRaw
+    ? (JSON.parse(JSON.stringify(initialDataRaw)) as CommandCenterPayload)
+    : null;
+  const initialHealthSnap = initialHealthRaw
+    ? (JSON.parse(JSON.stringify(initialHealthRaw)) as OverviewHealthSnapshot)
+    : null;
+
+  return (
+    <OverviewClient
+      initialLayout={initialLayout}
+      initialData={initialData}
+      initialHealthSnap={initialHealthSnap}
+    />
+  );
 }

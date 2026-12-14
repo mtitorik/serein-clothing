@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { CalendarClock, Eye, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
-import { adminFetch } from "@/lib/admin-client";
+import { adminFetch, adminGetCached } from "@/lib/admin-client";
 import {
   BANNER_SLOTS,
   getBannerSlotLabel,
@@ -272,12 +272,12 @@ export default function AdminCmsPage() {
     setError(null);
     try {
       const [m, s, b, pop, p, r] = await Promise.all([
-        adminFetch<NavMenu[]>("/api/admin/cms/menus"),
-        adminFetch<HeroSlide[]>("/api/admin/cms/hero-slides"),
-        adminFetch<Banner[]>("/api/admin/cms/banners"),
-        adminFetch<StorefrontPopup[]>("/api/admin/cms/popups"),
-        adminFetch<StaticPage[]>("/api/admin/cms/pages"),
-        adminFetch<SlugRedirect[]>("/api/admin/cms/redirects"),
+        adminGetCached<NavMenu[]>("/api/admin/cms/menus"),
+        adminGetCached<HeroSlide[]>("/api/admin/cms/hero-slides"),
+        adminGetCached<Banner[]>("/api/admin/cms/banners"),
+        adminGetCached<StorefrontPopup[]>("/api/admin/cms/popups"),
+        adminGetCached<StaticPage[]>("/api/admin/cms/pages"),
+        adminGetCached<SlugRedirect[]>("/api/admin/cms/redirects"),
       ]);
       setMenus(m);
       setSlides(s);

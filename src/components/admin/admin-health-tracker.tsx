@@ -45,12 +45,16 @@ export function AdminHealthTracker() {
   const pathname = usePathname() || "/admin";
   const sentCrashesRef = React.useRef<Set<string>>(new Set());
   const vitalsSentRef = React.useRef(false);
+  const lastHeartbeatAtRef = React.useRef(0);
 
-  // Presence heartbeat on mount, route change, and every 30s when visible
+  // Presence heartbeat on mount, route change (throttled 30s), and every 60s when visible
   React.useEffect(() => {
     const sessionId = getOrCreateSessionId();
-    const sendHeartbeat = () => {
+    const sendHeartbeat = (force = false) => {
       if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (!force && now - lastHeartbeatAtRef.current < 30_000) return;
+      lastHeartbeatAtRef.current = now;
       sendBeaconPayload({
         kind: "heartbeat",
         payload: {
@@ -62,7 +66,7 @@ export function AdminHealthTracker() {
     };
 
     sendHeartbeat();
-    const interval = window.setInterval(sendHeartbeat, 60_000);
+    const interval = window.setInterval(() => sendHeartbeat(true), 60_000);
     return () => window.clearInterval(interval);
   }, [pathname]);
 

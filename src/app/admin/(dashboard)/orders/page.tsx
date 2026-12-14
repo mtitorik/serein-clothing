@@ -20,7 +20,7 @@ import {
   StickyNote,
   Truck,
 } from "lucide-react";
-import { adminFetch } from "@/lib/admin-client";
+import { adminFetch, adminGetCached, getAdminCacheSnapshot } from "@/lib/admin-client";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import {
@@ -225,8 +225,12 @@ export default function AdminOrdersPage() {
   const urlStatus = searchParams.get("status");
   const urlNew = searchParams.get("new") === "1";
 
-  const [allOrders, setAllOrders] = React.useState<AdminOrder[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [allOrders, setAllOrders] = React.useState<AdminOrder[]>(
+    () => getAdminCacheSnapshot<AdminOrder[]>("/api/admin/orders") ?? []
+  );
+  const [loading, setLoading] = React.useState(
+    () => !getAdminCacheSnapshot<AdminOrder[]>("/api/admin/orders")
+  );
   const [statusTab, setStatusTab] = React.useState<OrderTab>(
     urlStatus && VALID_ORDER_TABS.includes(urlStatus as OrderTab)
       ? (urlStatus as OrderTab)
@@ -267,7 +271,7 @@ export default function AdminOrdersPage() {
 
   const load = React.useCallback(async () => {
     try {
-      setAllOrders(await adminFetch<AdminOrder[]>("/api/admin/orders"));
+      setAllOrders(await adminGetCached<AdminOrder[]>("/api/admin/orders"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load orders");
     } finally {

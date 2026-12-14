@@ -68,25 +68,40 @@ let clientOverviewCache: {
 
 export function OverviewClient({
   initialLayout,
+  initialData = null,
+  initialHealthSnap = null,
 }: {
   initialLayout: DashboardLayoutPreference;
+  initialData?: CommandCenterPayload | null;
+  initialHealthSnap?: OverviewHealthSnapshot | null;
 }) {
   const [days, setDays] = React.useState<"1" | "7" | "30" | "90">("30");
   const [data, setData] = React.useState<CommandCenterPayload | null>(
-    () => (clientOverviewCache?.days === "30" ? clientOverviewCache.data : null)
+    () =>
+      (clientOverviewCache?.days === "30" ? clientOverviewCache.data : null) ??
+      initialData
   );
   const [healthSnap, setHealthSnap] = React.useState<OverviewHealthSnapshot | null>(
     () =>
-      clientOverviewCache?.days === "30" ? clientOverviewCache.healthSnap : null
+      (clientOverviewCache?.days === "30"
+        ? clientOverviewCache.healthSnap
+        : null) ?? initialHealthSnap
   );
   const [loading, setLoading] = React.useState(
-    () => !(clientOverviewCache?.days === "30")
+    () => !(clientOverviewCache?.days === "30" || initialData)
   );
   const [refreshing, setRefreshing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = React.useState<Date | null>(
     () =>
-      clientOverviewCache?.days === "30" ? clientOverviewCache.lastUpdated : null
+      (clientOverviewCache?.days === "30"
+        ? clientOverviewCache.lastUpdated
+        : null) ??
+      (initialData
+        ? initialData.generatedAt
+          ? new Date(initialData.generatedAt)
+          : new Date()
+        : null)
   );
   const [refreshCycle, setRefreshCycle] = React.useState(0);
 
@@ -104,8 +119,11 @@ export function OverviewClient({
   const fetchedWidgetsRef = React.useRef<Set<string>>(
     clientOverviewCache?.days === "30"
       ? new Set(clientOverviewCache.fetchedWidgets)
-      : new Set()
+      : initialData
+        ? new Set(initialLayout.widgets.filter((w) => !w.hidden).map((w) => w.id))
+        : new Set()
   );
+  const skipInitialSsrFetchRef = React.useRef(Boolean(initialData));
   const { width: gridWidth, containerRef: gridContainerRef, mounted: gridMounted } =
     useContainerWidth();
 
@@ -226,8 +244,21 @@ export function OverviewClient({
     [days, healthSnap]
   );
 
-  // Initial load & when `days` changes (render cached snapshot immediately if available)
+  // Initial load & when `days` changes (render cached/SSR snapshot immediately if available)
   React.useEffect(() => {
+    if (skipInitialSsrFetchRef.current && days === "30" && initialData) {
+      skipInitialSsrFetchRef.current = false;
+      clientOverviewCache = {
+        days: "30",
+        data: initialData,
+        healthSnap: initialHealthSnap,
+        fetchedWidgets: new Set(fetchedWidgetsRef.current),
+        lastUpdated: initialData.generatedAt
+          ? new Date(initialData.generatedAt)
+          : new Date(),
+      };
+      return;
+    }
     const hasWarm = clientOverviewCache?.days === days;
     void fetchData({ silent: hasWarm, forceFresh: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
