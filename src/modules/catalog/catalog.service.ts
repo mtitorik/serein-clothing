@@ -17,6 +17,7 @@ import {
 } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { getOrSetCache, invalidateCache } from "@/lib/ttl-cache";
 import { slugify } from "@/lib/utils";
 import {
   ensureInventoryLevel,
@@ -58,11 +59,16 @@ function wrapCatalogDbError(err: unknown, duplicateLabel: string): never {
 // ---------- Categories ----------
 
 export async function listCategories(onlyActive = false) {
-  return db
-    .select()
-    .from(categories)
-    .where(onlyActive ? eq(categories.isActive, true) : undefined)
-    .orderBy(asc(categories.sortOrder), asc(categories.name));
+  return getOrSetCache(
+    `catalog:categories:${onlyActive ? "active" : "all"}`,
+    60_000,
+    () =>
+      db
+        .select()
+        .from(categories)
+        .where(onlyActive ? eq(categories.isActive, true) : undefined)
+        .orderBy(asc(categories.sortOrder), asc(categories.name))
+  );
 }
 
 export async function createCategory(
@@ -897,6 +903,36 @@ export async function listPublicProducts(filters: {
   page?: number;
   limit?: number;
 }) {
+  const cacheKey = `catalog:list:${JSON.stringify({
+    categorySlug: filters.categorySlug ?? null,
+    brandSlug: filters.brandSlug ?? null,
+    search: filters.search?.trim().toLowerCase() ?? null,
+    minPrice: filters.minPrice ?? null,
+    maxPrice: filters.maxPrice ?? null,
+    featured: Boolean(filters.featured),
+    inStockOnly: Boolean(filters.inStockOnly),
+    sort: filters.sort ?? "newest",
+    page: Math.max(1, filters.page ?? 1),
+    limit: Math.min(Math.max(1, filters.limit ?? 24), 100),
+  })}`;
+
+  return getOrSetCache(cacheKey, 5_000, async () => {
+    return listPublicProductsUncached(filters);
+  });
+}
+
+async function listPublicProductsUncached(filters: {
+  categorySlug?: string;
+  brandSlug?: string;
+  search?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  featured?: boolean;
+  inStockOnly?: boolean;
+  sort?: "newest" | "price_asc" | "price_desc";
+  page?: number;
+  limit?: number;
+}) {
   const page = Math.max(1, filters.page ?? 1);
   const limit = Math.min(Math.max(1, filters.limit ?? 24), 100);
   const conditions = [eq(products.isActive, true)];
@@ -959,7 +995,7 @@ export async function listPublicProducts(filters: {
   const defaultWarehouse = await getDefaultWarehouse(db);
   const productIds = matchedProducts.map((p) => p.id);
 
-  const [variants, levels, allCategories, allBrands] = await Promise.all([
+  const [variants, allCategories, allBrands] = await Promise.all([
     db
       .select()
       .from(productVariants)
@@ -969,10 +1005,6 @@ export async function listPublicProducts(filters: {
           eq(productVariants.isActive, true)
         )
       ),
-    db
-      .select()
-      .from(inventoryLevels)
-      .where(eq(inventoryLevels.warehouseId, defaultWarehouse.id)),
     searchQuery
       ? db.select({ id: categories.id, name: categories.name }).from(categories)
       : Promise.resolve([]),
@@ -980,6 +1012,20 @@ export async function listPublicProducts(filters: {
       ? db.select({ id: brands.id, name: brands.name }).from(brands)
       : Promise.resolve([]),
   ]);
+
+  const variantIds = variants.map((v) => v.id);
+  const levels =
+    variantIds.length > 0
+      ? await db
+          .select()
+          .from(inventoryLevels)
+          .where(
+            and(
+              eq(inventoryLevels.warehouseId, defaultWarehouse.id),
+              inArray(inventoryLevels.variantId, variantIds)
+            )
+          )
+      : [];
 
   const levelMap = new Map(levels.map((l) => [l.variantId, l.availableQty]));
   const categoryNameMap = new Map(allCategories.map((c) => [c.id, c.name]));
@@ -1067,6 +1113,12 @@ export async function listPublicProducts(filters: {
 }
 
 export async function getPublicProductBySlug(slug: string) {
+  return getOrSetCache(`catalog:pdp:${slug}`, 5_000, async () => {
+    return getPublicProductBySlugUncached(slug);
+  });
+}
+
+async function getPublicProductBySlugUncached(slug: string) {
   const [product] = await db
     .select()
     .from(products)
@@ -1100,7 +1152,7 @@ export async function getPublicProductBySlug(slug: string) {
 
   const defaultWarehouse = await getDefaultWarehouse(db);
 
-  const [options, variants, specs, reviews, levels] = await Promise.all([
+  const [options, variants, specs, reviews] = await Promise.all([
     db
       .select()
       .from(productOptions)
@@ -1130,11 +1182,21 @@ export async function getPublicProductBySlug(slug: string) {
         )
       )
       .orderBy(desc(productReviews.createdAt)),
-    db
-      .select()
-      .from(inventoryLevels)
-      .where(eq(inventoryLevels.warehouseId, defaultWarehouse.id)),
   ]);
+
+  const variantIds = variants.map((v) => v.id);
+  const levels =
+    variantIds.length > 0
+      ? await db
+          .select()
+          .from(inventoryLevels)
+          .where(
+            and(
+              eq(inventoryLevels.warehouseId, defaultWarehouse.id),
+              inArray(inventoryLevels.variantId, variantIds)
+            )
+          )
+      : [];
 
   const levelMap = new Map(levels.map((l) => [l.variantId, l.availableQty]));
   const avgRating =

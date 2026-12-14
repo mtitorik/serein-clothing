@@ -35,7 +35,7 @@ export function BentoGrid({
   return (
     <div
       className={cn(
-        "grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12",
+        "grid grid-flow-dense grid-cols-1 md:grid-cols-6 xl:grid-cols-12",
         density === "compact" ? "gap-3" : "gap-4",
         className
       )}

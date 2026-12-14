@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { Category, ProductListItem } from "@/types/api-contract";
+import { BannerSlotCarousel } from "./BannerSlotCarousel";
 import { DressProductCard } from "./DressProductCard";
 import { useStorefront } from "./StorefrontProvider";
 
@@ -85,7 +86,6 @@ export function HomepageClient({
 
   const slides = cms?.heroSlides ?? [];
   const activeSlide = slides[heroIndex % Math.max(1, slides.length)] ?? null;
-  const spotlightBanner = cms?.banners[0] ?? null;
 
   React.useEffect(() => {
     if (heroImgRef.current?.complete) {
@@ -103,6 +103,11 @@ export function HomepageClient({
 
   return (
     <div className="pb-20">
+      {/* 0. Optional Top Promo Banner */}
+      <section className="mx-auto mt-6 max-w-[1440px] px-4 empty:hidden sm:px-6 lg:px-12">
+        <BannerSlotCarousel slotKey="home_top" variant="wide" />
+      </section>
+
       {/* 1. Editorial Campaign Hero */}
       <section className="mx-auto max-w-[1440px] px-4 pt-6 sm:px-6 lg:px-12 lg:pt-8">
         {activeSlide ? (
@@ -213,6 +218,11 @@ export function HomepageClient({
         )}
       </section>
 
+      {/* 1b. Optional Below-Hero Banner */}
+      <section className="mx-auto mt-10 max-w-[1440px] px-4 empty:hidden sm:px-6 lg:mt-14 lg:px-12">
+        <BannerSlotCarousel slotKey="home_after_hero" variant="wide" />
+      </section>
+
       {/* 2. Curated Dress Collections Bento */}
       <section className="mx-auto mt-14 max-w-[1440px] px-4 sm:px-6 lg:mt-20 lg:px-12">
         <div className="flex items-end justify-between gap-4">
@@ -269,6 +279,11 @@ export function HomepageClient({
             </p>
           </div>
         )}
+      </section>
+
+      {/* 2b. Optional Mid-Page Banner */}
+      <section className="mx-auto mt-12 max-w-[1440px] px-4 empty:hidden sm:px-6 lg:mt-16 lg:px-12">
+        <BannerSlotCarousel slotKey="home_mid" variant="wide" />
       </section>
 
       {/* 3. Trending Colorways & New Arrivals Grid */}
@@ -342,32 +357,9 @@ export function HomepageClient({
       </section>
 
       {/* 4. Fabric & Color Story Spotlight (CMS Banner) */}
-      {spotlightBanner ? (
-        <section className="mx-auto mt-16 max-w-[1440px] px-4 sm:px-6 lg:mt-24 lg:px-12">
-          <Link
-            href={spotlightBanner.targetUrl ?? "/collections/all"}
-            className="group relative block overflow-hidden rounded-3xl border border-[var(--serein-border)] bg-[var(--serein-card)]"
-          >
-            <div className="grid items-center lg:grid-cols-2">
-              <div className="p-8 sm:p-12 lg:p-16">
-                <h2 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
-                  {spotlightBanner.title}
-                </h2>
-                <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[var(--serein-ink)] uppercase">
-                  Discover Story <ArrowRight className="h-3.5 w-3.5" />
-                </span>
-              </div>
-              <div className="aspect-[16/10] w-full overflow-hidden">
-                <img
-                  src={spotlightBanner.imageUrl}
-                  alt={spotlightBanner.title}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-              </div>
-            </div>
-          </Link>
-        </section>
-      ) : null}
+      <section className="mx-auto mt-16 max-w-[1440px] px-4 empty:hidden sm:px-6 lg:mt-24 lg:px-12">
+        <BannerSlotCarousel slotKey="home_bottom" variant="spotlight" />
+      </section>
     </div>
   );
 }

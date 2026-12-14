@@ -16,6 +16,7 @@ import {
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
 import { normalizePhone } from "@/lib/phone";
+import { invalidateCache } from "@/lib/ttl-cache";
 import { toNumericString } from "@/lib/utils";
 import { verifyOtpCodeOnly } from "@/modules/auth/customer-auth.service";
 import { getStoreSettings } from "@/modules/cms/cms.service";
@@ -785,6 +786,9 @@ export async function submitCheckoutOrder(
     await clearCart(identity).catch(() => undefined);
   }
 
+  invalidateCache("catalog:");
+  invalidateCache("analytics:");
+  invalidateCache("admin:sidebar-counts");
   return order;
 }
 

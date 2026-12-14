@@ -45,6 +45,7 @@ function invalidateOrderCaches() {
   invalidateCache("analytics:");
   invalidateCache("command-center:");
   invalidateCache("admin:sidebar-counts");
+  invalidateCache("catalog:");
 }
 
 export async function listAdminOrders(statusFilter?: string) {

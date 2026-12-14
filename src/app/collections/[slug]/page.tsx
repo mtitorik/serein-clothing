@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { SlidersHorizontal, X } from "lucide-react";
+import { BannerSlotCarousel } from "@/components/storefront/BannerSlotCarousel";
 import { DressProductCard } from "@/components/storefront/DressProductCard";
 import { StorefrontShell } from "@/components/storefront/StorefrontShell";
 import { apiClient } from "@/lib/api-client";
@@ -243,6 +244,11 @@ function CollectionContent() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-12">
+      <BannerSlotCarousel
+        slotKey="collection_top"
+        variant="compact"
+        className="mb-8"
+      />
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--serein-border)] pb-6">
         <div>
           <h1 className="serein-display text-3xl font-medium capitalize text-[var(--serein-ink)] sm:text-4xl">

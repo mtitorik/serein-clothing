@@ -9,7 +9,7 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
-const MAX_ENTRIES = 100;
+const MAX_ENTRIES = 500;
 
 const globalForCache = globalThis as unknown as {
   __adminTtlCache?: Map<string, CacheEntry<unknown>>;

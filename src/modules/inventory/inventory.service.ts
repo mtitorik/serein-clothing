@@ -3,22 +3,25 @@ import { type DbOrTx, withTransaction } from "@/db";
 import { inventoryLevels, warehouses } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { getOrSetCache, invalidateCache } from "@/lib/ttl-cache";
 
 export async function getDefaultWarehouse(dbOrTx: DbOrTx) {
-  const [wh] = await dbOrTx
-    .select()
-    .from(warehouses)
-    .where(and(eq(warehouses.isDefault, true), eq(warehouses.isActive, true)))
-    .limit(1);
+  return getOrSetCache("inventory:default-warehouse", 5 * 60_000, async () => {
+    const [wh] = await dbOrTx
+      .select()
+      .from(warehouses)
+      .where(and(eq(warehouses.isDefault, true), eq(warehouses.isActive, true)))
+      .limit(1);
 
-  if (!wh) {
-    throw new AppError(
-      "Default warehouse is not configured. Run database seed first.",
-      500,
-      "DEFAULT_WAREHOUSE_MISSING"
-    );
-  }
-  return wh;
+    if (!wh) {
+      throw new AppError(
+        "Default warehouse is not configured. Run database seed first.",
+        500,
+        "DEFAULT_WAREHOUSE_MISSING"
+      );
+    }
+    return wh;
+  });
 }
 
 export async function ensureInventoryLevel(
@@ -84,7 +87,7 @@ export async function adjustVariantStock(
   },
   ctx: { staffUserId: string; ipAddress?: string }
 ) {
-  return withTransaction(async (tx) => {
+  const res = await withTransaction(async (tx) => {
     const warehouseId =
       input.warehouseId ?? (await getDefaultWarehouse(tx)).id;
 
@@ -163,4 +166,7 @@ export async function adjustVariantStock(
 
     return updated!;
   });
+  invalidateCache("catalog:");
+  invalidateCache("admin:sidebar-counts");
+  return res;
 }

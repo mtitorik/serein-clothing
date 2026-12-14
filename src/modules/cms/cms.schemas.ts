@@ -59,6 +59,7 @@ export const bannerCreateSchema = z.object({
   targetUrl: z.string().max(500).nullable().optional(),
   startsAt: nullableIsoDate,
   endsAt: nullableIsoDate,
+  sortOrder: z.number().int().default(0),
   isActive: z.boolean().default(true),
 });
 

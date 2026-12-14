@@ -11,6 +11,7 @@ import {
 } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { getOrSetCache, invalidateCache } from "@/lib/ttl-cache";
 import { slugify } from "@/lib/utils";
 import type { z } from "zod";
 import type {
@@ -109,6 +110,7 @@ export async function updateStoreSettings(
       value: after!,
       expiresAt: Date.now() + STORE_SETTINGS_TTL_MS,
     };
+    invalidateCache("cms:");
     return after!;
   });
 }
@@ -137,6 +139,7 @@ export async function createNavigationMenu(
       afterJson: created as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return created!;
   });
 }
@@ -170,6 +173,7 @@ export async function updateNavigationMenu(
       afterJson: after as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return after!;
   });
 }
@@ -191,6 +195,7 @@ export async function deleteNavigationMenu(id: string, ctx: AuditContext) {
       beforeJson: deleted as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return deleted;
   });
 }
@@ -219,6 +224,7 @@ export async function createHeroSlide(
       afterJson: created as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return created!;
   });
 }
@@ -252,6 +258,7 @@ export async function updateHeroSlide(
       afterJson: after as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return after!;
   });
 }
@@ -273,6 +280,7 @@ export async function deleteHeroSlide(id: string, ctx: AuditContext) {
       beforeJson: deleted as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return deleted;
   });
 }
@@ -283,7 +291,7 @@ export async function listBanners() {
   return db
     .select()
     .from(banners)
-    .orderBy(asc(banners.slotKey), desc(banners.createdAt));
+    .orderBy(asc(banners.slotKey), asc(banners.sortOrder), desc(banners.createdAt));
 }
 
 export async function createBanner(
@@ -301,6 +309,7 @@ export async function createBanner(
       afterJson: created as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return created!;
   });
 }
@@ -334,6 +343,7 @@ export async function updateBanner(
       afterJson: after as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return after!;
   });
 }
@@ -355,6 +365,7 @@ export async function deleteBanner(id: string, ctx: AuditContext) {
       beforeJson: deleted as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return deleted;
   });
 }
@@ -523,66 +534,68 @@ export async function deleteSlugRedirect(id: string, ctx: AuditContext) {
 // ---------- Public Storefront CMS Queries ----------
 
 export async function getPublicCmsBundle() {
-  const now = new Date();
+  return getOrSetCache("cms:bundle", 60_000, async () => {
+    const now = new Date();
 
-  const [settings, menus, slides, activeBanners] = await Promise.all([
-    getStoreSettings(),
-    db
-      .select()
-      .from(navigationMenus)
-      .where(eq(navigationMenus.isActive, true))
-      .orderBy(asc(navigationMenus.location), asc(navigationMenus.sortOrder)),
-    db
-      .select()
-      .from(heroSlides)
-      .where(
-        and(
-          eq(heroSlides.isActive, true),
-          or(isNull(heroSlides.startsAt), lte(heroSlides.startsAt, now)),
-          or(isNull(heroSlides.endsAt), gte(heroSlides.endsAt, now))
+    const [settings, menus, slides, activeBanners] = await Promise.all([
+      getStoreSettings(),
+      db
+        .select()
+        .from(navigationMenus)
+        .where(eq(navigationMenus.isActive, true))
+        .orderBy(asc(navigationMenus.location), asc(navigationMenus.sortOrder)),
+      db
+        .select()
+        .from(heroSlides)
+        .where(
+          and(
+            eq(heroSlides.isActive, true),
+            or(isNull(heroSlides.startsAt), lte(heroSlides.startsAt, now)),
+            or(isNull(heroSlides.endsAt), gte(heroSlides.endsAt, now))
+          )
         )
-      )
-      .orderBy(asc(heroSlides.sortOrder)),
-    db
-      .select()
-      .from(banners)
-      .where(
-        and(
-          eq(banners.isActive, true),
-          or(isNull(banners.startsAt), lte(banners.startsAt, now)),
-          or(isNull(banners.endsAt), gte(banners.endsAt, now))
+        .orderBy(asc(heroSlides.sortOrder)),
+      db
+        .select()
+        .from(banners)
+        .where(
+          and(
+            eq(banners.isActive, true),
+            or(isNull(banners.startsAt), lte(banners.startsAt, now)),
+            or(isNull(banners.endsAt), gte(banners.endsAt, now))
+          )
         )
-      )
-      .orderBy(asc(banners.slotKey)),
-  ]);
+        .orderBy(asc(banners.slotKey), asc(banners.sortOrder), desc(banners.createdAt)),
+    ]);
 
-  const extCms = settings.notificationsConfigJson as {
-    logoUrl?: string;
-    storefront?: {
-      maintenanceMode?: boolean;
-      maintenanceMessage?: string;
+    const extCms = settings.notificationsConfigJson as {
+      logoUrl?: string;
+      storefront?: {
+        maintenanceMode?: boolean;
+        maintenanceMessage?: string;
+      };
+    } | null;
+
+    return {
+      store: {
+        storeName: settings.storeName,
+        logoUrl: extCms?.logoUrl ?? null,
+        currencyCode: settings.currencyCode,
+        currencySymbol: settings.currencySymbol,
+        requirePrepaidDeliveryFee: settings.requirePrepaidDeliveryFee,
+        refundsEnabled: settings.refundsEnabled,
+        returnWindowDays: settings.returnWindowDays,
+        maintenanceMode: Boolean(extCms?.storefront?.maintenanceMode),
+        maintenanceMessage: extCms?.storefront?.maintenanceMessage ?? null,
+      },
+      menus: {
+        header: menus.filter((m) => m.location === "header"),
+        footer: menus.filter((m) => m.location === "footer"),
+      },
+      heroSlides: slides,
+      banners: activeBanners,
     };
-  } | null;
-
-  return {
-    store: {
-      storeName: settings.storeName,
-      logoUrl: extCms?.logoUrl ?? null,
-      currencyCode: settings.currencyCode,
-      currencySymbol: settings.currencySymbol,
-      requirePrepaidDeliveryFee: settings.requirePrepaidDeliveryFee,
-      refundsEnabled: settings.refundsEnabled,
-      returnWindowDays: settings.returnWindowDays,
-      maintenanceMode: Boolean(extCms?.storefront?.maintenanceMode),
-      maintenanceMessage: extCms?.storefront?.maintenanceMessage ?? null,
-    },
-    menus: {
-      header: menus.filter((m) => m.location === "header"),
-      footer: menus.filter((m) => m.location === "footer"),
-    },
-    heroSlides: slides,
-    banners: activeBanners,
-  };
+  });
 }
 
 export async function getPublicStaticPageBySlug(slug: string) {
@@ -648,23 +661,25 @@ export async function listPopups() {
 }
 
 export async function listActiveStorefrontPopups(targetPage?: string) {
-  const now = new Date();
-  const rows = await db
-    .select()
-    .from(storefrontPopups)
-    .where(
-      and(
-        eq(storefrontPopups.isActive, true),
-        or(isNull(storefrontPopups.startsAt), lte(storefrontPopups.startsAt, now)),
-        or(isNull(storefrontPopups.endsAt), gte(storefrontPopups.endsAt, now))
+  return getOrSetCache(`cms:popups:${targetPage ?? "all"}`, 60_000, async () => {
+    const now = new Date();
+    const rows = await db
+      .select()
+      .from(storefrontPopups)
+      .where(
+        and(
+          eq(storefrontPopups.isActive, true),
+          or(isNull(storefrontPopups.startsAt), lte(storefrontPopups.startsAt, now)),
+          or(isNull(storefrontPopups.endsAt), gte(storefrontPopups.endsAt, now))
+        )
       )
-    )
-    .orderBy(desc(storefrontPopups.createdAt));
+      .orderBy(desc(storefrontPopups.createdAt));
 
-  if (!targetPage || targetPage === "all") return rows;
-  return rows.filter(
-    (p) => p.targetPage === "all" || p.targetPage === targetPage
-  );
+    if (!targetPage || targetPage === "all") return rows;
+    return rows.filter(
+      (p) => p.targetPage === "all" || p.targetPage === targetPage
+    );
+  });
 }
 
 export async function createPopup(
@@ -700,6 +715,7 @@ export async function createPopup(
       afterJson: created as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return created!;
   });
 }
@@ -764,6 +780,7 @@ export async function updatePopup(
       afterJson: after as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return after!;
   });
 }
@@ -785,6 +802,7 @@ export async function deletePopup(id: string, ctx: AuditContext) {
       beforeJson: deleted as unknown as Record<string, unknown>,
       ipAddress: ctx.ipAddress ?? null,
     });
+    invalidateCache("cms:");
     return deleted;
   });
 }

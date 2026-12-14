@@ -1,8 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { CalendarClock, Eye, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
 import { adminFetch } from "@/lib/admin-client";
+import {
+  BANNER_SLOTS,
+  getBannerSlotLabel,
+  normalizeBannerSlotKey,
+} from "@/lib/banner-slots";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FloatingInput, Input, Select, Textarea } from "@/components/ui/input";
@@ -30,6 +35,8 @@ interface HeroSlide {
   mobileImageUrl: string | null;
   ctaLabel: string | null;
   ctaUrl: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
   sortOrder: number;
   isActive: boolean;
 }
@@ -40,6 +47,9 @@ interface Banner {
   title: string;
   imageUrl: string;
   targetUrl: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  sortOrder: number;
   isActive: boolean;
 }
 
@@ -78,6 +88,111 @@ interface StorefrontPopup {
   isActive: boolean;
 }
 
+function toDateTimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+function fromDateTimeLocalValue(val: string): string | null {
+  if (!val.trim()) return null;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+function getScheduleStatus(item: {
+  isActive: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}): { label: string; variant: "success" | "secondary" | "warning" | "danger" } {
+  if (!item.isActive) return { label: "Hidden", variant: "secondary" };
+  const now = Date.now();
+  if (item.startsAt && new Date(item.startsAt).getTime() > now) {
+    return { label: "Scheduled", variant: "warning" };
+  }
+  if (item.endsAt && new Date(item.endsAt).getTime() < now) {
+    return { label: "Expired", variant: "danger" };
+  }
+  return { label: "Live", variant: "success" };
+}
+
+function formatScheduleWindow(
+  startsAt?: string | null,
+  endsAt?: string | null
+): string | null {
+  if (!startsAt && !endsAt) return null;
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  if (startsAt && endsAt) return `${fmt(startsAt)} → ${fmt(endsAt)}`;
+  if (startsAt) return `Starts ${fmt(startsAt)}`;
+  return `Ends ${fmt(endsAt!)}`;
+}
+
+function ScheduleAndVisibilityFields({
+  startsAt,
+  endsAt,
+  isActive,
+  onChange,
+}: {
+  startsAt: string;
+  endsAt: string;
+  isActive: boolean;
+  onChange: (patch: {
+    startsAt?: string;
+    endsAt?: string;
+    isActive?: boolean;
+  }) => void;
+}) {
+  return (
+    <div className="space-y-2.5 rounded-xl border border-border bg-secondary/25 p-3">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <CalendarClock className="size-3.5" />
+        <span>Schedule &amp; Website Visibility</span>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div>
+          <label className="mb-1 block text-[11px] text-muted-foreground">
+            Show From (Optional)
+          </label>
+          <Input
+            type="datetime-local"
+            value={startsAt}
+            onChange={(e) => onChange({ startsAt: e.target.value })}
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] text-muted-foreground">
+            Hide After (Optional)
+          </label>
+          <Input
+            type="datetime-local"
+            value={endsAt}
+            onChange={(e) => onChange({ endsAt: e.target.value })}
+          />
+        </div>
+      </div>
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
+        <input
+          type="checkbox"
+          checked={isActive}
+          onChange={(e) => onChange({ isActive: e.target.checked })}
+        />
+        <span>Show on website (uncheck to hide)</span>
+      </label>
+    </div>
+  );
+}
+
 export default function AdminCmsPage() {
   const toast = useToast();
   const [tab, setTab] = React.useState<Tab>("menus");
@@ -91,6 +206,7 @@ export default function AdminCmsPage() {
 
   const [editingPopupId, setEditingPopupId] = React.useState<string | null>(null);
   const [editingSlideId, setEditingSlideId] = React.useState<string | null>(null);
+  const [editingBannerId, setEditingBannerId] = React.useState<string | null>(null);
   const [editingPageId, setEditingPageId] = React.useState<string | null>(null);
   const [popupForm, setPopupForm] = React.useState({
     title: "",
@@ -123,12 +239,19 @@ export default function AdminCmsPage() {
     ctaLabel: "",
     ctaUrl: "",
     sortOrder: 0,
+    startsAt: "",
+    endsAt: "",
+    isActive: true,
   });
   const [bannerForm, setBannerForm] = React.useState({
-    slotKey: "home_top_banner",
+    slotKey: "home_bottom",
     title: "",
     imageUrl: "",
     targetUrl: "",
+    sortOrder: 0,
+    startsAt: "",
+    endsAt: "",
+    isActive: true,
   });
   const [pageForm, setPageForm] = React.useState({
     title: "",
@@ -321,10 +444,24 @@ export default function AdminCmsPage() {
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const startsIso = fromDateTimeLocalValue(slideForm.startsAt);
+                  const endsIso = fromDateTimeLocalValue(slideForm.endsAt);
+                  if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
+                    toast.error("End time must be after start time.");
+                    return;
+                  }
                   void runAction(async () => {
                     const payload = {
-                      ...slideForm,
+                      title: slideForm.title,
+                      subtitle: slideForm.subtitle || null,
+                      desktopImageUrl: slideForm.desktopImageUrl,
                       mobileImageUrl: slideForm.mobileImageUrl.trim() || null,
+                      ctaLabel: slideForm.ctaLabel || null,
+                      ctaUrl: slideForm.ctaUrl || null,
+                      sortOrder: slideForm.sortOrder,
+                      startsAt: startsIso,
+                      endsAt: endsIso,
+                      isActive: slideForm.isActive,
                     };
                     if (editingSlideId) {
                       await adminFetch(
@@ -351,6 +488,9 @@ export default function AdminCmsPage() {
                       ctaLabel: "",
                       ctaUrl: "",
                       sortOrder: 0,
+                      startsAt: "",
+                      endsAt: "",
+                      isActive: true,
                     });
                   });
                 }}
@@ -388,6 +528,12 @@ export default function AdminCmsPage() {
                   value={slideForm.ctaUrl}
                   onChange={(e) => setSlideForm({ ...slideForm, ctaUrl: e.target.value })}
                 />
+                <ScheduleAndVisibilityFields
+                  startsAt={slideForm.startsAt}
+                  endsAt={slideForm.endsAt}
+                  isActive={slideForm.isActive}
+                  onChange={(patch) => setSlideForm({ ...slideForm, ...patch })}
+                />
                 <div className="flex gap-2">
                   <Button
                     type="submit"
@@ -416,6 +562,9 @@ export default function AdminCmsPage() {
                           ctaLabel: "",
                           ctaUrl: "",
                           sortOrder: 0,
+                          startsAt: "",
+                          endsAt: "",
+                          isActive: true,
                         });
                       }}
                     >
@@ -435,61 +584,116 @@ export default function AdminCmsPage() {
               {slides.length === 0 ? (
                 <p className="text-xs text-muted-foreground">No hero slides yet.</p>
               ) : (
-                slides.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={s.desktopImageUrl}
-                        alt={s.title}
-                        className="h-12 w-20 rounded-lg object-cover"
-                      />
-                      <div>
-                        <p className="text-sm font-medium text-foreground">{s.title}</p>
-                        {s.subtitle ? (
-                          <p className="text-xs text-muted-foreground">{s.subtitle}</p>
-                        ) : null}
+                slides.map((s) => {
+                  const status = getScheduleStatus(s);
+                  const scheduleWindow = formatScheduleWindow(s.startsAt, s.endsAt);
+                  return (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={s.desktopImageUrl}
+                          alt={s.title}
+                          className={`h-12 w-20 shrink-0 rounded-lg object-cover ${
+                            s.isActive ? "" : "opacity-50 grayscale"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {s.title}
+                            </p>
+                            <Badge variant={status.variant}>{status.label}</Badge>
+                          </div>
+                          {s.subtitle ? (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {s.subtitle}
+                            </p>
+                          ) : null}
+                          {scheduleWindow ? (
+                            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <CalendarClock className="size-3 shrink-0" />
+                              <span>{scheduleWindow}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          title={
+                            s.isActive
+                              ? "Hide this slide from the website"
+                              : "Show this slide on the website"
+                          }
+                          onClick={() =>
+                            void runAction(async () => {
+                              await adminFetch(`/api/admin/cms/hero-slides/${s.id}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ isActive: !s.isActive }),
+                              });
+                              toast.success(
+                                s.isActive
+                                  ? "Slide hidden from website."
+                                  : "Slide is now visible on website."
+                              );
+                            })
+                          }
+                        >
+                          {s.isActive ? (
+                            <>
+                              <EyeOff className="size-3.5" /> Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="size-3.5" /> Show
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Edit hero slide"
+                          onClick={() => {
+                            setEditingSlideId(s.id);
+                            setSlideForm({
+                              title: s.title,
+                              subtitle: s.subtitle ?? "",
+                              desktopImageUrl: s.desktopImageUrl,
+                              mobileImageUrl: s.mobileImageUrl ?? "",
+                              ctaLabel: s.ctaLabel ?? "",
+                              ctaUrl: s.ctaUrl ?? "",
+                              sortOrder: s.sortOrder,
+                              startsAt: toDateTimeLocalValue(s.startsAt),
+                              endsAt: toDateTimeLocalValue(s.endsAt),
+                              isActive: s.isActive,
+                            });
+                          }}
+                        >
+                          <Pencil className="h-4 w-4 text-muted-foreground" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() =>
+                            void runAction(async () => {
+                              await adminFetch(`/api/admin/cms/hero-slides/${s.id}`, {
+                                method: "DELETE",
+                              });
+                            })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground" />
+                        </Button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label="Edit hero slide"
-                        onClick={() => {
-                          setEditingSlideId(s.id);
-                          setSlideForm({
-                            title: s.title,
-                            subtitle: s.subtitle ?? "",
-                            desktopImageUrl: s.desktopImageUrl,
-                            mobileImageUrl: s.mobileImageUrl ?? "",
-                            ctaLabel: s.ctaLabel ?? "",
-                            ctaUrl: s.ctaUrl ?? "",
-                            sortOrder: s.sortOrder,
-                          });
-                        }}
-                      >
-                        <Pencil className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() =>
-                          void runAction(async () => {
-                            await adminFetch(`/api/admin/cms/hero-slides/${s.id}`, {
-                              method: "DELETE",
-                            });
-                          })
-                        }
-                      >
-                        <Trash2 className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </CardContent>
           </Card>
@@ -500,33 +704,84 @@ export default function AdminCmsPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Add Slot Banner</CardTitle>
+              <CardTitle>
+                {editingBannerId ? "Edit Slot Banner" : "Add Slot Banner"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <form
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const startsIso = fromDateTimeLocalValue(bannerForm.startsAt);
+                  const endsIso = fromDateTimeLocalValue(bannerForm.endsAt);
+                  if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
+                    toast.error("End time must be after start time.");
+                    return;
+                  }
                   void runAction(async () => {
-                    await adminFetch("/api/admin/cms/banners", {
-                      method: "POST",
-                      body: JSON.stringify(bannerForm),
-                    });
+                    const payload = {
+                      slotKey: bannerForm.slotKey,
+                      title: bannerForm.title,
+                      imageUrl: bannerForm.imageUrl,
+                      targetUrl: bannerForm.targetUrl.trim() || null,
+                      sortOrder: Number(bannerForm.sortOrder) || 0,
+                      startsAt: startsIso,
+                      endsAt: endsIso,
+                      isActive: bannerForm.isActive,
+                    };
+                    if (editingBannerId) {
+                      await adminFetch(`/api/admin/cms/banners/${editingBannerId}`, {
+                        method: "PATCH",
+                        body: JSON.stringify(payload),
+                      });
+                      toast.success("Banner updated.");
+                    } else {
+                      await adminFetch("/api/admin/cms/banners", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                      });
+                      toast.success("Banner created.");
+                    }
+                    setEditingBannerId(null);
                     setBannerForm({
-                      slotKey: "home_top_banner",
+                      slotKey: "home_bottom",
                       title: "",
                       imageUrl: "",
                       targetUrl: "",
+                      sortOrder: 0,
+                      startsAt: "",
+                      endsAt: "",
+                      isActive: true,
                     });
                   });
                 }}
               >
-                <Input
-                  required
-                  placeholder="Slot Key (e.g. home_mid_banner)"
-                  value={bannerForm.slotKey}
-                  onChange={(e) => setBannerForm({ ...bannerForm, slotKey: e.target.value })}
-                />
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+                    Storefront Placement
+                  </label>
+                  <Select
+                    value={normalizeBannerSlotKey(bannerForm.slotKey)}
+                    onChange={(e) =>
+                      setBannerForm({ ...bannerForm, slotKey: e.target.value })
+                    }
+                  >
+                    {BANNER_SLOTS.map((slot) => (
+                      <option key={slot.key} value={slot.key}>
+                        {slot.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {BANNER_SLOTS.find(
+                      (s) => s.key === normalizeBannerSlotKey(bannerForm.slotKey)
+                    )?.description ?? ""}{" "}
+                    ({BANNER_SLOTS.find(
+                      (s) => s.key === normalizeBannerSlotKey(bannerForm.slotKey)
+                    )?.aspectHint ?? ""})
+                  </p>
+                </div>
                 <Input
                   required
                   placeholder="Banner Title"
@@ -539,14 +794,72 @@ export default function AdminCmsPage() {
                   onChange={(url) => setBannerForm({ ...bannerForm, imageUrl: url })}
                   label="Upload Banner Image (WebP)"
                 />
-                <Input
-                  placeholder="Target URL (optional)"
-                  value={bannerForm.targetUrl}
-                  onChange={(e) => setBannerForm({ ...bannerForm, targetUrl: e.target.value })}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <Input
+                      placeholder="Target URL (optional)"
+                      value={bannerForm.targetUrl}
+                      onChange={(e) =>
+                        setBannerForm({ ...bannerForm, targetUrl: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <Input
+                      type="number"
+                      placeholder="Order"
+                      title="Slide order when multiple banners share this placement"
+                      value={bannerForm.sortOrder}
+                      onChange={(e) =>
+                        setBannerForm({
+                          ...bannerForm,
+                          sortOrder: Number(e.target.value) || 0,
+                        })
+                      }
+                    />
+                  </div>
+                </div>
+                <p className="-mt-1 text-[11px] text-muted-foreground">
+                  Tip: Adding 2+ banners to the same placement automatically turns it into a slide-style carousel.
+                </p>
+                <ScheduleAndVisibilityFields
+                  startsAt={bannerForm.startsAt}
+                  endsAt={bannerForm.endsAt}
+                  isActive={bannerForm.isActive}
+                  onChange={(patch) => setBannerForm({ ...bannerForm, ...patch })}
                 />
-                <Button type="submit" className="w-full" disabled={!bannerForm.imageUrl}>
-                  <Plus className="h-4 w-4" /> Create Banner
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="submit" className="flex-1" disabled={!bannerForm.imageUrl}>
+                    {editingBannerId ? (
+                      "Save Banner"
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" /> Create Banner
+                      </>
+                    )}
+                  </Button>
+                  {editingBannerId ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingBannerId(null);
+                        setBannerForm({
+                          slotKey: "home_bottom",
+                          title: "",
+                          imageUrl: "",
+                          targetUrl: "",
+                          sortOrder: 0,
+                          startsAt: "",
+                          endsAt: "",
+                          isActive: true,
+                        });
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  ) : null}
+                </div>
               </form>
             </CardContent>
           </Card>
@@ -559,38 +872,126 @@ export default function AdminCmsPage() {
               {banners.length === 0 ? (
                 <p className="text-xs text-muted-foreground">No banners yet.</p>
               ) : (
-                banners.map((b) => (
-                  <div
-                    key={b.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={b.imageUrl}
-                        alt={b.title}
-                        className="h-12 w-20 rounded-lg object-cover"
-                      />
-                      <div>
-                        <Badge variant="secondary">{b.slotKey}</Badge>
-                        <p className="mt-1 text-sm font-medium text-foreground">{b.title}</p>
+                banners.map((b) => {
+                  const status = getScheduleStatus(b);
+                  const scheduleWindow = formatScheduleWindow(b.startsAt, b.endsAt);
+                  const normalizedSlot = normalizeBannerSlotKey(b.slotKey);
+                  const activeInSameSlot = banners.filter(
+                    (other) =>
+                      other.isActive &&
+                      normalizeBannerSlotKey(other.slotKey) === normalizedSlot
+                  ).length;
+                  return (
+                    <div
+                      key={b.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/40 p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={b.imageUrl}
+                          alt={b.title}
+                          className={`h-12 w-20 shrink-0 rounded-lg object-cover ${
+                            b.isActive ? "" : "opacity-50 grayscale"
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="secondary">
+                              {getBannerSlotLabel(b.slotKey)}
+                            </Badge>
+                            {b.isActive && activeInSameSlot > 1 ? (
+                              <Badge variant="default">
+                                Slider ({activeInSameSlot})
+                              </Badge>
+                            ) : null}
+                            <Badge variant={status.variant}>{status.label}</Badge>
+                            <span className="font-mono text-[10.5px] text-muted-foreground">
+                              #{b.sortOrder ?? 0}
+                            </span>
+                          </div>
+                          <p className="mt-1 truncate text-sm font-medium text-foreground">
+                            {b.title}
+                          </p>
+                          {scheduleWindow ? (
+                            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <CalendarClock className="size-3 shrink-0" />
+                              <span>{scheduleWindow}</span>
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          title={
+                            b.isActive
+                              ? "Hide this banner from the website"
+                              : "Show this banner on the website"
+                          }
+                          onClick={() =>
+                            void runAction(async () => {
+                              await adminFetch(`/api/admin/cms/banners/${b.id}`, {
+                                method: "PATCH",
+                                body: JSON.stringify({ isActive: !b.isActive }),
+                              });
+                              toast.success(
+                                b.isActive
+                                  ? "Banner hidden from website."
+                                  : "Banner is now visible on website."
+                              );
+                            })
+                          }
+                        >
+                          {b.isActive ? (
+                            <>
+                              <EyeOff className="size-3.5" /> Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="size-3.5" /> Show
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          aria-label="Edit banner"
+                          onClick={() => {
+                            setEditingBannerId(b.id);
+                            setBannerForm({
+                              slotKey: String(normalizeBannerSlotKey(b.slotKey)),
+                              title: b.title,
+                              imageUrl: b.imageUrl,
+                              targetUrl: b.targetUrl ?? "",
+                              sortOrder: b.sortOrder ?? 0,
+                              startsAt: toDateTimeLocalValue(b.startsAt),
+                              endsAt: toDateTimeLocalValue(b.endsAt),
+                              isActive: b.isActive,
+                            });
+                          }}
+                        >
+                          <Pencil className="h-4 w-4 text-muted-foreground" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          onClick={() =>
+                            void runAction(async () => {
+                              await adminFetch(`/api/admin/cms/banners/${b.id}`, {
+                                method: "DELETE",
+                              });
+                            })
+                          }
+                        >
+                          <Trash2 className="h-4 w-4 text-muted-foreground" />
+                        </Button>
                       </div>
                     </div>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() =>
-                        void runAction(async () => {
-                          await adminFetch(`/api/admin/cms/banners/${b.id}`, {
-                            method: "DELETE",
-                          });
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4 text-muted-foreground" />
-                    </Button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </CardContent>
           </Card>
@@ -876,6 +1277,12 @@ export default function AdminCmsPage() {
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const startsIso = fromDateTimeLocalValue(popupForm.startsAt);
+                  const endsIso = fromDateTimeLocalValue(popupForm.endsAt);
+                  if (startsIso && endsIso && new Date(endsIso) <= new Date(startsIso)) {
+                    toast.error("End time must be after start time.");
+                    return;
+                  }
                   void runAction(async () => {
                     const payload = {
                       title: popupForm.title,
@@ -888,8 +1295,8 @@ export default function AdminCmsPage() {
                       triggerValue: Number.parseInt(popupForm.triggerValue, 10) || 0,
                       frequency: popupForm.frequency,
                       targetPage: popupForm.targetPage,
-                      startsAt: popupForm.startsAt || null,
-                      endsAt: popupForm.endsAt || null,
+                      startsAt: startsIso,
+                      endsAt: endsIso,
                       isActive: popupForm.isActive,
                     };
                     if (editingPopupId) {
@@ -1044,42 +1451,12 @@ export default function AdminCmsPage() {
                     <option value="cart">Cart / Checkout</option>
                   </Select>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] text-muted-foreground">
-                      Start Date
-                    </label>
-                    <Input
-                      type="date"
-                      value={popupForm.startsAt}
-                      onChange={(e) =>
-                        setPopupForm({ ...popupForm, startsAt: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] text-muted-foreground">
-                      End Date
-                    </label>
-                    <Input
-                      type="date"
-                      value={popupForm.endsAt}
-                      onChange={(e) =>
-                        setPopupForm({ ...popupForm, endsAt: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={popupForm.isActive}
-                    onChange={(e) =>
-                      setPopupForm({ ...popupForm, isActive: e.target.checked })
-                    }
-                  />
-                  Active on Storefront
-                </label>
+                <ScheduleAndVisibilityFields
+                  startsAt={popupForm.startsAt}
+                  endsAt={popupForm.endsAt}
+                  isActive={popupForm.isActive}
+                  onChange={(patch) => setPopupForm({ ...popupForm, ...patch })}
+                />
                 <div className="flex gap-2">
                   <Button type="submit" className="flex-1">
                     {editingPopupId ? (
@@ -1179,7 +1556,10 @@ export default function AdminCmsPage() {
                     <code>/api/v1/cms/popups</code>.
                   </p>
                 ) : (
-                  popups.map((pop) => (
+                  popups.map((pop) => {
+                    const status = getScheduleStatus(pop);
+                    const scheduleWindow = formatScheduleWindow(pop.startsAt, pop.endsAt);
+                    return (
                     <div
                       key={pop.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-secondary/35 px-3.5 py-2.5 text-xs"
@@ -1190,13 +1570,18 @@ export default function AdminCmsPage() {
                           <img
                             src={pop.imageUrl}
                             alt={pop.title}
-                            className="size-10 shrink-0 rounded-lg border border-border object-cover"
+                            className={`size-10 shrink-0 rounded-lg border border-border object-cover ${
+                              pop.isActive ? "" : "opacity-50 grayscale"
+                            }`}
                           />
                         ) : null}
                         <div className="min-w-0 space-y-1">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {pop.title}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {pop.title}
+                            </p>
+                            <Badge variant={status.variant}>{status.label}</Badge>
+                          </div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="secondary">
                               {pop.triggerType === "delay"
@@ -1215,12 +1600,25 @@ export default function AdminCmsPage() {
                               <Badge variant="success">{pop.couponCode}</Badge>
                             ) : null}
                           </div>
+                          {scheduleWindow ? (
+                            <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <CalendarClock className="size-3 shrink-0" />
+                              <span>{scheduleWindow}</span>
+                            </p>
+                          ) : null}
                         </div>
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          title={
+                            pop.isActive
+                              ? "Hide this popup from the website"
+                              : "Show this popup on the website"
+                          }
                           onClick={() =>
                             void runAction(async () => {
                               await adminFetch(`/api/admin/cms/popups/${pop.id}`, {
@@ -1228,18 +1626,23 @@ export default function AdminCmsPage() {
                                 body: JSON.stringify({ isActive: !pop.isActive }),
                               });
                               toast.success(
-                                `Popup ${pop.isActive ? "paused" : "activated"}.`
+                                pop.isActive
+                                  ? "Popup hidden from website."
+                                  : "Popup is now visible on website."
                               );
                             })
                           }
-                          className={`cursor-pointer rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                            pop.isActive
-                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "bg-secondary text-muted-foreground"
-                          }`}
                         >
-                          {pop.isActive ? "Active" : "Paused"}
-                        </button>
+                          {pop.isActive ? (
+                            <>
+                              <EyeOff className="size-3.5" /> Hide
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="size-3.5" /> Show
+                            </>
+                          )}
+                        </Button>
                         <Button
                           size="icon"
                           variant="ghost"
@@ -1257,8 +1660,8 @@ export default function AdminCmsPage() {
                               triggerValue: String(pop.triggerValue ?? 5),
                               frequency: pop.frequency,
                               targetPage: pop.targetPage,
-                              startsAt: pop.startsAt ? pop.startsAt.slice(0, 10) : "",
-                              endsAt: pop.endsAt ? pop.endsAt.slice(0, 10) : "",
+                              startsAt: toDateTimeLocalValue(pop.startsAt),
+                              endsAt: toDateTimeLocalValue(pop.endsAt),
                               isActive: pop.isActive,
                             });
                           }}
@@ -1278,7 +1681,8 @@ export default function AdminCmsPage() {
                         />
                       </div>
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>

@@ -257,7 +257,7 @@ export function Staff2faBox({
 }) {
   return (
     <BentoBox
-      colSpan={{ md: 6, xl: 8 }}
+      colSpan={{ md: 3, xl: 4 }}
       title="Staff 2FA Security (TOTP)"
       icon={ShieldCheck}
       headerAction={

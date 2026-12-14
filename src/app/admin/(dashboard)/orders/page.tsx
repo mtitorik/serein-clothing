@@ -669,13 +669,13 @@ export default function AdminOrdersPage() {
           <table className="w-full text-left text-[13px]">
             <thead className="border-b border-border bg-secondary/60 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               <tr>
-                <th className="whitespace-nowrap px-3.5 py-3">Order #</th>
-                <th className="px-3.5 py-3">Customer</th>
-                <th className="whitespace-nowrap px-3.5 py-3">Payment</th>
-                <th className="whitespace-nowrap px-3.5 py-3 text-right">Total</th>
-                <th className="whitespace-nowrap px-3.5 py-3">Courier</th>
-                <th className="whitespace-nowrap px-3.5 py-3">Status</th>
-                <th className="whitespace-nowrap px-3.5 py-3 text-right">Actions</th>
+                <th className="whitespace-nowrap py-3 pr-2.5 pl-3.5">Order #</th>
+                <th className="px-2.5 py-3">Customer</th>
+                <th className="whitespace-nowrap px-2.5 py-3">Payment</th>
+                <th className="whitespace-nowrap px-2.5 py-3 text-right">Total</th>
+                <th className="whitespace-nowrap px-2.5 py-3">Courier</th>
+                <th className="whitespace-nowrap px-2.5 py-3">Status</th>
+                <th className="whitespace-nowrap py-3 pr-3.5 pl-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/70">
@@ -729,7 +729,7 @@ export default function AdminOrdersPage() {
                       key={o.id}
                       className="admin-row-hover"
                     >
-                      <td className="whitespace-nowrap px-3.5 py-3 align-middle">
+                      <td className="whitespace-nowrap py-3 pr-2.5 pl-3.5 align-middle">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -763,7 +763,7 @@ export default function AdminOrdersPage() {
                           {o.couponCode ? ` · ${o.couponCode}` : ""}
                         </p>
                       </td>
-                      <td className="min-w-[170px] px-3.5 py-3 align-middle">
+                      <td className="min-w-[130px] px-2.5 py-3 align-middle">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-medium text-foreground">
                             {o.customerName}
@@ -798,7 +798,7 @@ export default function AdminOrdersPage() {
                           </p>
                         ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 align-middle">
+                      <td className="whitespace-nowrap px-2.5 py-3 align-middle">
                         <div className="flex flex-col items-start gap-1">
                           <span className="text-[11px] font-semibold uppercase tracking-wide text-foreground">
                             {o.paymentMethod}
@@ -824,10 +824,10 @@ export default function AdminOrdersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 text-right align-middle font-mono font-semibold tabular-nums text-foreground">
+                      <td className="whitespace-nowrap px-2.5 py-3 text-right align-middle font-mono font-semibold tabular-nums text-foreground">
                         ৳{o.totalAmount}
                       </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 align-middle">
+                      <td className="whitespace-nowrap px-2.5 py-3 align-middle">
                         {latestShipment ? (
                           <div className="space-y-0.5">
                             <button
@@ -861,83 +861,96 @@ export default function AdminOrdersPage() {
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3.5 py-3 align-middle">
-                        <div className="flex items-center gap-1.5">
+                      <td className="whitespace-nowrap px-2.5 py-3 align-middle">
+                        <div className="flex flex-col items-start gap-1">
                           <StatusBadge status={o.orderStatus} />
-                          {o.orderStatus === "pending" ||
-                          o.orderStatus === "pending_delivery_fee" ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5 text-[11px]"
-                              title="Confirm order"
-                              onClick={() =>
-                                void updateOrderStatus(o.id, "confirmed")
-                              }
-                            >
-                              <CheckCircle2 className="size-3" /> Confirm
-                            </Button>
-                          ) : o.orderStatus === "confirmed" ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5 text-[11px]"
-                              title="Mark packed"
-                              onClick={() =>
-                                void updateOrderStatus(o.id, "packed")
-                              }
-                            >
-                              <Package className="size-3" /> Pack
-                            </Button>
-                          ) : o.orderStatus === "packed" ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5 text-[11px]"
-                              title="Mark shipped manually"
-                              onClick={() =>
-                                void updateOrderStatus(o.id, "shipped")
-                              }
-                            >
-                              <Truck className="size-3" /> Ship
-                            </Button>
-                          ) : o.orderStatus === "shipped" ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5 text-[11px] text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
-                              title="Mark delivered"
-                              onClick={() =>
-                                void updateOrderStatus(o.id, "delivered")
-                              }
-                            >
-                              <CheckCircle2 className="size-3" /> Delivered
-                            </Button>
-                          ) : null}
-                          {["pending_delivery_fee", "pending", "confirmed", "packed"].includes(
-                            o.orderStatus
-                          ) ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-6 px-1.5 text-[11px] text-rose-600 hover:text-rose-700"
-                              title="Cancel order (restores stock & refunds wallet)"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Cancel order ${o.orderNumber}? Stock and any spent wallet credit/coins will be restored.`
-                                  )
-                                ) {
-                                  void updateOrderStatus(o.id, "cancelled");
-                                }
-                              }}
-                            >
-                              Cancel
-                            </Button>
+                          {[
+                            "pending_delivery_fee",
+                            "pending",
+                            "confirmed",
+                            "packed",
+                            "shipped",
+                          ].includes(o.orderStatus) ? (
+                            <div className="flex items-center gap-1">
+                              {o.orderStatus === "pending" ||
+                              o.orderStatus === "pending_delivery_fee" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 px-1.5 text-[10.5px]"
+                                  title="Confirm order"
+                                  onClick={() =>
+                                    void updateOrderStatus(o.id, "confirmed")
+                                  }
+                                >
+                                  <CheckCircle2 className="size-3" /> Confirm
+                                </Button>
+                              ) : o.orderStatus === "confirmed" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 px-1.5 text-[10.5px]"
+                                  title="Mark packed"
+                                  onClick={() =>
+                                    void updateOrderStatus(o.id, "packed")
+                                  }
+                                >
+                                  <Package className="size-3" /> Pack
+                                </Button>
+                              ) : o.orderStatus === "packed" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 px-1.5 text-[10.5px]"
+                                  title="Mark shipped manually"
+                                  onClick={() =>
+                                    void updateOrderStatus(o.id, "shipped")
+                                  }
+                                >
+                                  <Truck className="size-3" /> Ship
+                                </Button>
+                              ) : o.orderStatus === "shipped" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 px-1.5 text-[10.5px] text-emerald-700 hover:text-emerald-800 dark:text-emerald-300"
+                                  title="Mark delivered"
+                                  onClick={() =>
+                                    void updateOrderStatus(o.id, "delivered")
+                                  }
+                                >
+                                  <CheckCircle2 className="size-3" /> Delivered
+                                </Button>
+                              ) : null}
+                              {[
+                                "pending_delivery_fee",
+                                "pending",
+                                "confirmed",
+                                "packed",
+                              ].includes(o.orderStatus) ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-5 px-1.5 text-[10.5px] text-rose-600 hover:text-rose-700"
+                                  title="Cancel order (restores stock & refunds wallet)"
+                                  onClick={() => {
+                                    if (
+                                      window.confirm(
+                                        `Cancel order ${o.orderNumber}? Stock and any spent wallet credit/coins will be restored.`
+                                      )
+                                    ) {
+                                      void updateOrderStatus(o.id, "cancelled");
+                                    }
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-right">
+                      <td className="whitespace-nowrap py-2.5 pr-3.5 pl-2.5 text-right align-middle">
                         <div className="relative inline-flex items-center gap-1">
                           <Button
                             size="sm"

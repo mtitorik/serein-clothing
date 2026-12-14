@@ -37,6 +37,7 @@ export interface CmsBanner {
   title: string;
   imageUrl: string;
   targetUrl: string | null;
+  sortOrder?: number;
   isActive: boolean;
 }
 

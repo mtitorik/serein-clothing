@@ -573,7 +573,13 @@ export default function AdminSettingsPage() {
                   }
                 />
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div
+                className={
+                  zoneForm.rateType === "weight_based"
+                    ? "grid grid-cols-1 gap-2 sm:grid-cols-2"
+                    : "grid grid-cols-1 gap-2"
+                }
+              >
                 {zoneForm.rateType === "weight_based" ? (
                   <FloatingInput
                     type="number"
@@ -591,9 +597,6 @@ export default function AdminSettingsPage() {
                   step="0.01"
                   min="0"
                   label={`Free Above (${sym}, optional)`}
-                  className={
-                    zoneForm.rateType !== "weight_based" ? "col-span-2" : ""
-                  }
                   value={zoneForm.freeAboveAmount}
                   onChange={(e) =>
                     setZoneForm({
@@ -638,7 +641,7 @@ export default function AdminSettingsPage() {
         </Card>
 
         {/* Box 8: Configured Delivery Zones */}
-        <Card>
+        <Card className="md:col-span-6! xl:col-span-4!">
           <CardHeader>
             <CardTitle>Active Delivery Zones ({zones.length})</CardTitle>
           </CardHeader>
