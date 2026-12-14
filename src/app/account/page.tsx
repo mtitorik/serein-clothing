@@ -81,10 +81,7 @@ function AccountContent() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
-      <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-muted)] uppercase">
-        Client Portal
-      </p>
-      <h1 className="serein-display mt-1 text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
+      <h1 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
         Wallet &amp; Account
       </h1>
 

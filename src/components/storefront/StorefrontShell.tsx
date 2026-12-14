@@ -19,10 +19,7 @@ function StorefrontInner({ children }: { children: React.ReactNode }) {
   if (cms?.store.maintenanceMode) {
     return (
       <div className="serein-storefront flex min-h-screen flex-col items-center justify-center px-6 text-center">
-        <p className="text-[11px] font-semibold tracking-[0.2em] text-[var(--serein-muted)] uppercase">
-          {cms.store.storeName}
-        </p>
-        <h1 className="serein-display mt-3 text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
+        <h1 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
           We&apos;ll be back shortly
         </h1>
         <p className="mt-3 max-w-md text-sm text-[var(--serein-muted)]">

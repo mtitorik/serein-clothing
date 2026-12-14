@@ -108,10 +108,6 @@ export function HomepageClient({
         {activeSlide ? (
           <div className="grid overflow-hidden rounded-3xl border border-[var(--serein-border)] bg-[var(--serein-card)] lg:h-[540px] lg:grid-cols-12">
             <div className="flex flex-col justify-between p-8 sm:p-12 lg:col-span-5 lg:p-14">
-              <div className="inline-flex w-fit items-center rounded-full border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-1 text-[11px] font-medium tracking-[0.12em] text-[var(--serein-muted)] uppercase">
-                Atelier Edit
-              </div>
-
               <div className="my-8 lg:my-0">
                 <h1 className="serein-display text-4xl leading-[1.05] font-medium text-[var(--serein-ink)] sm:text-5xl lg:text-6xl">
                   {activeSlide.title}
@@ -197,10 +193,7 @@ export function HomepageClient({
         ) : (
           <div className="grid overflow-hidden rounded-3xl border border-[var(--serein-border)] bg-[var(--serein-card)] p-8 sm:p-12 lg:grid-cols-12 lg:p-16">
             <div className="lg:col-span-7">
-              <p className="text-[11px] font-semibold tracking-[0.18em] text-[var(--serein-terracotta)] uppercase">
-                Serein Clothing · Atelier
-              </p>
-              <h1 className="serein-display mt-3 text-4xl leading-[1.06] font-medium text-[var(--serein-ink)] sm:text-5xl lg:text-6xl">
+              <h1 className="serein-display text-4xl leading-[1.06] font-medium text-[var(--serein-ink)] sm:text-5xl lg:text-6xl">
                 Quietly Sculpted Silhouettes
               </h1>
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-[var(--serein-muted)] sm:text-base">
@@ -224,10 +217,7 @@ export function HomepageClient({
       <section className="mx-auto mt-14 max-w-[1440px] px-4 sm:px-6 lg:mt-20 lg:px-12">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-muted)] uppercase">
-              Curated Edits
-            </p>
-            <h2 className="serein-display mt-1 text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
+            <h2 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
               Shop by Collection
             </h2>
           </div>
@@ -285,10 +275,7 @@ export function HomepageClient({
       <section className="mx-auto mt-14 max-w-[1440px] px-4 sm:px-6 lg:mt-20 lg:px-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-muted)] uppercase">
-              The Lookbook
-            </p>
-            <h2 className="serein-display mt-1 text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
+            <h2 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
               Featured Silhouettes
             </h2>
           </div>
@@ -363,10 +350,7 @@ export function HomepageClient({
           >
             <div className="grid items-center lg:grid-cols-2">
               <div className="p-8 sm:p-12 lg:p-16">
-                <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-terracotta)] uppercase">
-                  Atelier Craftsmanship
-                </p>
-                <h2 className="serein-display mt-2 text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
+                <h2 className="serein-display text-3xl font-medium text-[var(--serein-ink)] sm:text-4xl">
                   {spotlightBanner.title}
                 </h2>
                 <span className="mt-5 inline-flex items-center gap-2 text-xs font-semibold tracking-[0.12em] text-[var(--serein-ink)] uppercase">

@@ -245,10 +245,7 @@ function CollectionContent() {
     <div className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-12">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--serein-border)] pb-6">
         <div>
-          <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-muted)] uppercase">
-            Serein Collection
-          </p>
-          <h1 className="serein-display mt-1 text-3xl font-medium capitalize text-[var(--serein-ink)] sm:text-4xl">
+          <h1 className="serein-display text-3xl font-medium capitalize text-[var(--serein-ink)] sm:text-4xl">
             {title}
           </h1>
           <p className="serein-tabular mt-1 text-xs text-[var(--serein-muted)]">

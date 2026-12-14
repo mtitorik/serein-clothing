@@ -150,10 +150,7 @@ export function AccountDrawer() {
           {!customer ? (
             <div className="space-y-5">
               <div>
-                <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-muted)] uppercase">
-                  Client Portal
-                </p>
-                <h3 className="serein-display mt-1 text-2xl font-medium text-[var(--serein-ink)]">
+                <h3 className="serein-display text-2xl font-medium text-[var(--serein-ink)]">
                   Sign in with Phone OTP
                 </h3>
                 <p className="mt-1 text-xs text-[var(--serein-muted)]">

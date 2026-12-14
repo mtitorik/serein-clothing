@@ -301,9 +301,6 @@ export function AdminShell({
                 <p className="truncate text-sm font-semibold tracking-tight text-foreground">
                   {storeName}
                 </p>
-                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Single-Tenant
-                </p>
               </div>
             </Link>
           ) : (

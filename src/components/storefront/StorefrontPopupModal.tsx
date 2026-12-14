@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, Copy, X } from "lucide-react";
+import { X } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { StorefrontPopup } from "@/types/api-contract";
 
@@ -11,7 +11,6 @@ export function StorefrontPopupModal() {
   const pathname = usePathname();
   const [popup, setPopup] = React.useState<StorefrontPopup | null>(null);
   const [open, setOpen] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
     const pageKey =
@@ -97,43 +96,13 @@ export function StorefrontPopupModal() {
           </div>
 
           <div className="my-4">
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-[var(--serein-terracotta)] uppercase">
-              Serein Atelier
-            </p>
-            <h2 className="serein-display mt-2 text-3xl font-medium text-[var(--serein-ink)]">
+            <h2 className="serein-display text-3xl font-medium text-[var(--serein-ink)]">
               {popup.title}
             </h2>
             {popup.subtitle ? (
               <p className="mt-3 text-sm leading-relaxed text-[var(--serein-muted)]">
                 {popup.subtitle}
               </p>
-            ) : null}
-
-            {popup.couponCode ? (
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(popup.couponCode!);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                }}
-                className="mt-5 flex w-full items-center justify-between rounded-xl border border-dashed border-[var(--serein-terracotta)] bg-[var(--serein-card)] px-4 py-3 text-xs"
-              >
-                <span className="font-mono text-sm font-semibold tracking-wider text-[var(--serein-ink)]">
-                  {popup.couponCode}
-                </span>
-                <span className="inline-flex items-center gap-1 font-medium text-[var(--serein-terracotta)]">
-                  {copied ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" /> Copied
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" /> Copy Code
-                    </>
-                  )}
-                </span>
-              </button>
             ) : null}
           </div>
 
