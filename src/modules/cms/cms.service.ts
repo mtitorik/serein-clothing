@@ -537,7 +537,7 @@ export async function getPublicCmsBundle() {
   return getOrSetCache("cms:bundle", 60_000, async () => {
     const now = new Date();
 
-    const [settings, menus, slides, activeBanners] = await Promise.all([
+    const [settings, menus, slides, activeBanners, activePopups] = await Promise.all([
       getStoreSettings(),
       db
         .select()
@@ -566,6 +566,17 @@ export async function getPublicCmsBundle() {
           )
         )
         .orderBy(asc(banners.slotKey), asc(banners.sortOrder), desc(banners.createdAt)),
+      db
+        .select()
+        .from(storefrontPopups)
+        .where(
+          and(
+            eq(storefrontPopups.isActive, true),
+            or(isNull(storefrontPopups.startsAt), lte(storefrontPopups.startsAt, now)),
+            or(isNull(storefrontPopups.endsAt), gte(storefrontPopups.endsAt, now))
+          )
+        )
+        .orderBy(desc(storefrontPopups.createdAt)),
     ]);
 
     const extCms = settings.notificationsConfigJson as {
@@ -594,6 +605,7 @@ export async function getPublicCmsBundle() {
       },
       heroSlides: slides,
       banners: activeBanners,
+      popups: activePopups,
     };
   });
 }

@@ -6,6 +6,7 @@ import {
   clearStoredCustomerSession,
   getOrCreateSessionToken,
   getStoredCustomerProfile,
+  hasStoredSessionOrCustomer,
   setStoredCustomerSession,
 } from "@/lib/api-client";
 import type {
@@ -114,7 +115,6 @@ export function StorefrontProvider({
   }, []);
 
   React.useEffect(() => {
-    getOrCreateSessionToken();
     setCustomer(getStoredCustomerProfile());
 
     if (!initialCms) {
@@ -123,8 +123,11 @@ export function StorefrontProvider({
         .then(setCms)
         .catch(() => undefined);
     }
-    refreshCart();
-    refreshWishlist();
+    if (hasStoredSessionOrCustomer()) {
+      getOrCreateSessionToken();
+      refreshCart();
+      refreshWishlist();
+    }
   }, [initialCms, refreshCart, refreshWishlist]);
 
   React.useEffect(() => {

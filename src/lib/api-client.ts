@@ -71,6 +71,13 @@ function generateUuid(): string {
   });
 }
 
+export function hasStoredSessionOrCustomer(): boolean {
+  if (typeof window === "undefined") return false;
+  const session = window.localStorage.getItem(SESSION_KEY);
+  const customerToken = window.localStorage.getItem(CUSTOMER_TOKEN_KEY);
+  return Boolean((session && session.length >= 8) || customerToken);
+}
+
 export function getOrCreateSessionToken(): string {
   if (typeof window === "undefined") return "server-ssr-session";
   let token = window.localStorage.getItem(SESSION_KEY);

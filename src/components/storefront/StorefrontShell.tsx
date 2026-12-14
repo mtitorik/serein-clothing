@@ -1,20 +1,44 @@
 "use client";
 
 import * as React from "react";
-import { AccountDrawer } from "./AccountDrawer";
-import { WishlistDrawer } from "./WishlistDrawer";
-import { BagDrawer } from "./BagDrawer";
-import { CheckoutDrawer } from "./CheckoutDrawer";
+import dynamic from "next/dynamic";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
-import { SearchCommandModal } from "./SearchCommandModal";
 import { StorefrontPopupModal } from "./StorefrontPopupModal";
 import { StorefrontProvider, useStorefront } from "./StorefrontProvider";
 import type { CmsBundle } from "@/types/api-contract";
 import "@/app/storefront-theme.css";
 
+const AccountDrawer = dynamic(
+  () => import("./AccountDrawer").then((m) => m.AccountDrawer),
+  { ssr: false }
+);
+const WishlistDrawer = dynamic(
+  () => import("./WishlistDrawer").then((m) => m.WishlistDrawer),
+  { ssr: false }
+);
+const BagDrawer = dynamic(
+  () => import("./BagDrawer").then((m) => m.BagDrawer),
+  { ssr: false }
+);
+const CheckoutDrawer = dynamic(
+  () => import("./CheckoutDrawer").then((m) => m.CheckoutDrawer),
+  { ssr: false }
+);
+const SearchCommandModal = dynamic(
+  () => import("./SearchCommandModal").then((m) => m.SearchCommandModal),
+  { ssr: false }
+);
+
 function StorefrontInner({ children }: { children: React.ReactNode }) {
-  const { cms } = useStorefront();
+  const {
+    cms,
+    searchOpen,
+    accountOpen,
+    wishlistOpen,
+    bagOpen,
+    checkoutOpen,
+  } = useStorefront();
 
   if (cms?.store.maintenanceMode) {
     return (
@@ -35,11 +59,11 @@ function StorefrontInner({ children }: { children: React.ReactNode }) {
       <Navbar />
       <main className="flex-1">{children}</main>
       <Footer />
-      <SearchCommandModal />
-      <AccountDrawer />
-      <WishlistDrawer />
-      <BagDrawer />
-      <CheckoutDrawer />
+      {searchOpen ? <SearchCommandModal /> : null}
+      {accountOpen ? <AccountDrawer /> : null}
+      {wishlistOpen ? <WishlistDrawer /> : null}
+      {bagOpen ? <BagDrawer /> : null}
+      {checkoutOpen ? <CheckoutDrawer /> : null}
       <StorefrontPopupModal />
     </div>
   );

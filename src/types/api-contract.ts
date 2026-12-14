@@ -49,6 +49,7 @@ export interface CmsBundle {
   };
   heroSlides: HeroSlide[];
   banners: CmsBanner[];
+  popups?: StorefrontPopup[];
 }
 
 export interface StaticPage {
