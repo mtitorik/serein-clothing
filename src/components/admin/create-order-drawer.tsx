@@ -288,8 +288,8 @@ export function CreateOrderDrawer({
     setError(null);
 
     const phoneDigits = customerPhone.replace(/\D/g, "").length;
-    if (phoneDigits !== 11) {
-      setError("Phone number must be exactly 11 digits.");
+    if (phoneDigits < 10 || phoneDigits > 15) {
+      setError("Please enter a valid phone number (e.g. 01712345678 or +8801712345678).");
       return;
     }
 

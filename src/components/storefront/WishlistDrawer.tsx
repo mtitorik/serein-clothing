@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Heart, Trash2, X } from "lucide-react";
+import { Heart, ShoppingBag, Trash2, X } from "lucide-react";
 import { useStorefront } from "./StorefrontProvider";
 
 export function WishlistDrawer() {
@@ -11,6 +11,7 @@ export function WishlistDrawer() {
     wishlistOpen,
     setWishlistOpen,
     toggleWishlist,
+    addToBag,
     currencySymbol,
   } = useStorefront();
 
@@ -83,6 +84,18 @@ export function WishlistDrawer() {
                       {currencySymbol}
                       {Number.parseFloat(item.basePrice).toLocaleString()}
                     </p>
+                    {item.variantId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWishlistOpen(false);
+                          void addToBag(item.variantId!, 1, item.productId);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1 rounded-full border border-[var(--serein-ink)] px-2.5 py-1 text-[11px] font-medium text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)]"
+                      >
+                        <ShoppingBag className="h-3 w-3" /> Add to Bag
+                      </button>
+                    ) : null}
                   </div>
                   <button
                     type="button"

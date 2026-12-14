@@ -75,10 +75,13 @@ interface AdminOrder {
 type OrderTab =
   | "all"
   | "pending_delivery_fee"
+  | "pending"
   | "confirmed"
+  | "packed"
   | "shipped"
   | "delivered"
   | "pending_restock_inspection"
+  | "returned"
   | "cancelled";
 
 const PAGE_SIZE = 20;
@@ -563,9 +566,19 @@ export default function AdminOrdersPage() {
               count: countByStatus("pending_delivery_fee"),
             },
             {
+              value: "pending",
+              label: "Pending",
+              count: countByStatus("pending"),
+            },
+            {
               value: "confirmed",
               label: "Confirmed",
               count: countByStatus("confirmed"),
+            },
+            {
+              value: "packed",
+              label: "Packed",
+              count: countByStatus("packed"),
             },
             {
               value: "shipped",
@@ -581,6 +594,11 @@ export default function AdminOrdersPage() {
               value: "pending_restock_inspection",
               label: "RTO",
               count: countByStatus("pending_restock_inspection"),
+            },
+            {
+              value: "returned",
+              label: "Returned",
+              count: countByStatus("returned"),
             },
             {
               value: "cancelled",
@@ -846,7 +864,8 @@ export default function AdminOrdersPage() {
                       <td className="whitespace-nowrap px-3.5 py-3 align-middle">
                         <div className="flex items-center gap-1.5">
                           <StatusBadge status={o.orderStatus} />
-                          {o.orderStatus === "pending" ? (
+                          {o.orderStatus === "pending" ||
+                          o.orderStatus === "pending_delivery_fee" ? (
                             <Button
                               size="sm"
                               variant="ghost"
@@ -870,6 +889,18 @@ export default function AdminOrdersPage() {
                             >
                               <Package className="size-3" /> Pack
                             </Button>
+                          ) : o.orderStatus === "packed" ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-1.5 text-[11px]"
+                              title="Mark shipped manually"
+                              onClick={() =>
+                                void updateOrderStatus(o.id, "shipped")
+                              }
+                            >
+                              <Truck className="size-3" /> Ship
+                            </Button>
                           ) : o.orderStatus === "shipped" ? (
                             <Button
                               size="sm"
@@ -881,6 +912,27 @@ export default function AdminOrdersPage() {
                               }
                             >
                               <CheckCircle2 className="size-3" /> Delivered
+                            </Button>
+                          ) : null}
+                          {["pending_delivery_fee", "pending", "confirmed", "packed"].includes(
+                            o.orderStatus
+                          ) ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-1.5 text-[11px] text-rose-600 hover:text-rose-700"
+                              title="Cancel order (restores stock & refunds wallet)"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Cancel order ${o.orderNumber}? Stock and any spent wallet credit/coins will be restored.`
+                                  )
+                                ) {
+                                  void updateOrderStatus(o.id, "cancelled");
+                                }
+                              }}
+                            >
+                              Cancel
                             </Button>
                           ) : null}
                         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Upload, CheckCircle2 } from "lucide-react";
+import { Upload, CheckCircle2, X } from "lucide-react";
 import { adminFetch } from "@/lib/admin-client";
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +20,10 @@ export function ImageUploader({
   const [error, setError] = React.useState<string | null>(null);
   const [meta, setMeta] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setMeta(null);
+  }, [value]);
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
@@ -60,7 +64,10 @@ export function ImageUploader({
           type="file"
           accept="image/*"
           className="hidden"
-          onChange={(e) => handleFile(e.target.files?.[0])}
+          onChange={(e) => {
+            void handleFile(e.target.files?.[0]);
+            e.target.value = "";
+          }}
         />
         <Button
           type="button"
@@ -87,7 +94,17 @@ export function ImageUploader({
             alt="Preview"
             className="h-12 w-20 rounded-lg object-cover"
           />
-          <span className="truncate text-xs text-muted-foreground">{value}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+            {value}
+          </span>
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            aria-label="Remove image"
+            className="rounded-lg p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       ) : null}
       {error ? (

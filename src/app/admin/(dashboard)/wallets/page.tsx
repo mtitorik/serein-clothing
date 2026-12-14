@@ -301,7 +301,7 @@ export default function AdminWalletsPage() {
                       <tr key={ord.id} className="admin-row-hover">
                         <td className="whitespace-nowrap px-4 py-2.5 font-mono font-semibold">
                           <Link
-                            href={`/admin/orders?search=${encodeURIComponent(ord.orderNumber)}`}
+                            href={`/admin/orders?q=${encodeURIComponent(ord.orderNumber)}`}
                             className="text-foreground underline-offset-2 hover:underline"
                           >
                             {ord.orderNumber}

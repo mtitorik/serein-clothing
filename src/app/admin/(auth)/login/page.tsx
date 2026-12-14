@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const [email, setEmail] = React.useState("admin@example.com");
+  const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [totpCode, setTotpCode] = React.useState("");
   const [requires2fa, setRequires2fa] = React.useState(false);
@@ -121,6 +121,17 @@ export default function AdminLoginPage() {
                     onChange={(e) => setTotpCode(e.target.value)}
                     placeholder="123456"
                   />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRequires2fa(false);
+                      setTotpCode("");
+                      setError(null);
+                    }}
+                    className="text-xs text-zinc-500 underline hover:text-zinc-900"
+                  >
+                    Back to email &amp; password
+                  </button>
                 </div>
               )}
 

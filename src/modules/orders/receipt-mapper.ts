@@ -200,7 +200,11 @@ export function buildOrderJourneySteps(
   };
 
   if (isCancelled) {
-    const expiredTimer = Boolean(order.reservationExpiresAt);
+    const expiredTimer = Boolean(
+      order.reservationExpiresAt &&
+        new Date(order.reservationExpiresAt).getTime() <=
+          new Date(order.updatedAt).getTime()
+    );
     return [
       step1,
       {
@@ -217,6 +221,9 @@ export function buildOrderJourneySteps(
   }
 
   // Step 2: Payment / Fee Verified
+  const isPendingOnline =
+    order.orderStatus === "pending" && order.paymentMethod === "online";
+
   const step2: OrderJourneyStep = isPendingFee
     ? {
         key: "payment",
@@ -228,19 +235,30 @@ export function buildOrderJourneySteps(
         state: "warning",
         metaBadge: "Action Required",
       }
-    : {
-        key: "payment",
-        label:
-          order.paymentStatus === "paid"
-            ? "Payment Verified"
-            : "Order Confirmed",
-        description:
-          order.paymentStatus === "paid"
-            ? "Full payment confirmed"
-            : "Confirmed for COD fulfillment",
-        timestamp: order.createdAt.toISOString(),
-        state: rank >= 1 ? "completed" : "upcoming",
-      };
+    : isPendingOnline
+      ? {
+          key: "payment",
+          label: "Awaiting Online Payment",
+          description: order.reservationExpiresAt
+            ? `Complete online payment before ${order.reservationExpiresAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+            : "Online payment required to confirm order",
+          timestamp: order.reservationExpiresAt?.toISOString() ?? null,
+          state: "warning",
+          metaBadge: "Payment Pending",
+        }
+      : {
+          key: "payment",
+          label:
+            order.paymentStatus === "paid"
+              ? "Payment Verified"
+              : "Order Confirmed",
+          description:
+            order.paymentStatus === "paid"
+              ? "Full payment confirmed"
+              : "Confirmed for COD fulfillment",
+          timestamp: order.createdAt.toISOString(),
+          state: rank >= 1 ? "completed" : "upcoming",
+        };
 
   // Step 3: Packed & Ready
   const step3: OrderJourneyStep = {

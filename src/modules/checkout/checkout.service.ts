@@ -73,10 +73,16 @@ export const submitCheckoutSchema = z.object({
   utmCampaign: z.string().max(180).optional(),
 });
 
-function generateOrderNumber(): string {
+function generateOrderNumber(prefix?: string): string {
+  const cleanPrefix =
+    prefix
+      ?.trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 8) || "ORD";
   const datePart = new Date().toISOString().slice(2, 10).replace(/-/g, "");
   const rand = crypto.randomBytes(3).toString("hex").toUpperCase();
-  return `ORD-${datePart}-${rand}`;
+  return `${cleanPrefix}-${datePart}-${rand}`;
 }
 
 async function reserveItemsInTx(
@@ -527,6 +533,39 @@ export async function submitCheckoutOrder(
       Math.round((grossTotal - totalDeductions) * 100) / 100
     );
 
+    // Enforce store payment method & amount limits from settings
+    const extCfg = settings.notificationsConfigJson as {
+      payments?: {
+        codEnabled?: boolean;
+        minOrderAmount?: string;
+        maxCodAmount?: string;
+      };
+      tax?: { orderPrefix?: string };
+    } | null;
+    if (extCfg?.payments?.codEnabled === false && input.paymentMethod === "cod") {
+      throw new AppError(
+        "Cash on Delivery is currently disabled. Please choose Online Payment.",
+        400,
+        "COD_DISABLED"
+      );
+    }
+    const minOrderAmt = Number.parseFloat(extCfg?.payments?.minOrderAmount ?? "0") || 0;
+    if (minOrderAmt > 0 && subtotal < minOrderAmt) {
+      throw new AppError(
+        `Minimum order subtotal is ${settings.currencySymbol}${minOrderAmt.toLocaleString()}`,
+        400,
+        "MIN_ORDER_NOT_MET"
+      );
+    }
+    const maxCodAmt = Number.parseFloat(extCfg?.payments?.maxCodAmount ?? "0") || 0;
+    if (maxCodAmt > 0 && input.paymentMethod === "cod" && finalTotal > maxCodAmt) {
+      throw new AppError(
+        `Cash on Delivery is available up to ${settings.currencySymbol}${maxCodAmt.toLocaleString()}. Please use Online Payment.`,
+        400,
+        "MAX_COD_EXCEEDED"
+      );
+    }
+
     const requiresPrepaidDelivery =
       settings.requirePrepaidDeliveryFee &&
       shippingFeeNum > 0 &&
@@ -551,7 +590,7 @@ export async function submitCheckoutOrder(
       ? new Date(Date.now() + settings.stockReservationMinutes * 60 * 1000)
       : null;
 
-    const orderNumber = generateOrderNumber();
+    const orderNumber = generateOrderNumber(extCfg?.tax?.orderPrefix);
 
     const [createdOrder] = await tx
       .insert(orders)

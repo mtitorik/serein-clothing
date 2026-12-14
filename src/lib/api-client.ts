@@ -302,6 +302,17 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({ checkoutSessionId, items }),
     }),
+  previewCheckout: (payload: { subtotalAmount: number; couponCode?: string }) =>
+    request<{
+      couponCode: string | null;
+      discountAmount: number;
+      freeShipping: boolean;
+      vatRatePct: number;
+      exclusiveVat: number;
+    }>("/checkout/preview", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   submitCheckout: (payload: SubmitCheckoutPayload) =>
     request<SubmitCheckoutResponse>("/checkout/submit", {
       method: "POST",

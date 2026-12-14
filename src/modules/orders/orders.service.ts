@@ -52,7 +52,7 @@ export async function listAdminOrders(statusFilter?: string) {
     .select()
     .from(orders)
     .orderBy(desc(orders.createdAt))
-    .limit(200);
+    .limit(1000);
 
   const filtered = statusFilter
     ? allOrders.filter((o) => o.orderStatus === statusFilter)

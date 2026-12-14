@@ -50,7 +50,10 @@ function ProductDetailContent() {
           return;
         }
         setProduct(res.product);
-        const first = res.product.variants[0];
+        const first =
+          res.product.variants.find(
+            (v) => v.availableQty > 0 || v.isPreorder
+          ) ?? res.product.variants[0];
         if (first) {
           setSelectedVariantId(first.id);
           const color =
@@ -117,14 +120,18 @@ function ProductDetailContent() {
   async function handleReviewSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!product || !reviewerName.trim()) return;
-    await apiClient.submitReview(product.slug, {
-      reviewerName: reviewerName.trim(),
-      rating,
-      comment: comment.trim() || undefined,
-    });
-    setReviewSubmitted(true);
-    setReviewerName("");
-    setComment("");
+    try {
+      await apiClient.submitReview(product.slug, {
+        reviewerName: reviewerName.trim(),
+        rating,
+        comment: comment.trim() || undefined,
+      });
+      setReviewSubmitted(true);
+      setReviewerName("");
+      setComment("");
+    } catch {
+      // Keep form state on error so buyer can retry
+    }
   }
 
   if (loading) {
@@ -338,7 +345,9 @@ function ProductDetailContent() {
                   disabled={!activeVariant || soldOut || busyVariantId === activeVariant?.id}
                   onClick={async () => {
                     if (!activeVariant) return;
-                    await addToBag(activeVariant.id, 1, product.id);
+                    await addToBag(activeVariant.id, 1, product.id, {
+                      openBag: false,
+                    });
                     setCheckoutOpen(true);
                   }}
                   className="inline-flex items-center justify-center gap-2 rounded-full border border-[var(--serein-ink)] px-6 py-3.5 text-xs font-semibold tracking-[0.12em] text-[var(--serein-ink)] uppercase transition-colors hover:bg-[var(--serein-card)] disabled:opacity-40"

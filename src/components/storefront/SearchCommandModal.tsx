@@ -182,8 +182,18 @@ export function SearchCommandModal() {
         </div>
 
         {!loading && total > results.length ? (
-          <div className="border-t border-[var(--serein-border)] px-4 py-2 text-right text-[11px] text-[var(--serein-muted)]">
-            Showing top {results.length} of {total} matching pieces
+          <div className="border-t border-[var(--serein-border)] px-4 py-2.5 text-right text-xs">
+            <Link
+              href={
+                query.trim()
+                  ? `/collections/all?q=${encodeURIComponent(query.trim())}`
+                  : "/collections/all"
+              }
+              onClick={() => setSearchOpen(false)}
+              className="font-medium text-[var(--serein-ink)] underline underline-offset-4 hover:text-[var(--serein-terracotta)]"
+            >
+              View all {total} matching pieces →
+            </Link>
           </div>
         ) : null}
       </div>

@@ -31,6 +31,17 @@ function CollectionContent() {
   const [sizeFilter, setSizeFilter] = React.useState<string>("");
   const [minPrice, setMinPrice] = React.useState<string>("");
   const [maxPrice, setMaxPrice] = React.useState<string>("");
+  const [debouncedMinPrice, setDebouncedMinPrice] = React.useState<string>("");
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = React.useState<string>("");
+  const searchQuery = searchParams.get("q")?.trim() ?? "";
+
+  React.useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedMinPrice(minPrice);
+      setDebouncedMaxPrice(maxPrice);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [minPrice, maxPrice]);
 
   React.useEffect(() => {
     apiClient
@@ -45,12 +56,13 @@ function CollectionContent() {
     apiClient
       .getProducts({
         category: slug === "all" ? undefined : slug,
+        q: searchQuery || undefined,
         featured: featuredOnly || undefined,
         inStock: availability === "in_stock" ? true : undefined,
-        minPrice: minPrice ? Number(minPrice) : undefined,
-        maxPrice: maxPrice ? Number(maxPrice) : undefined,
+        minPrice: debouncedMinPrice ? Number(debouncedMinPrice) : undefined,
+        maxPrice: debouncedMaxPrice ? Number(debouncedMaxPrice) : undefined,
         sort,
-        limit: 48,
+        limit: 100,
       })
       .then((res) => {
         if (active) setProducts(res.items);
@@ -64,7 +76,7 @@ function CollectionContent() {
     return () => {
       active = false;
     };
-  }, [slug, featuredOnly, availability, minPrice, maxPrice, sort]);
+  }, [slug, searchQuery, featuredOnly, availability, debouncedMinPrice, debouncedMaxPrice, sort]);
 
   const availableColors = React.useMemo(() => {
     const set = new Set<string>();
@@ -92,26 +104,28 @@ function CollectionContent() {
       if (availability === "preorder" && !p.isPreorder && !p.variants.some((v) => v.isPreorder)) {
         return false;
       }
-      if (colorFilter) {
-        const hasColor = p.variants.some(
-          (v) => (v.optionValues.Color ?? v.optionValues.Colour) === colorFilter
-        );
-        if (!hasColor) return false;
-      }
-      if (sizeFilter) {
-        const hasSize = p.variants.some((v) => v.optionValues.Size === sizeFilter);
-        if (!hasSize) return false;
+      if (colorFilter || sizeFilter) {
+        const hasMatchingVariant = p.variants.some((v) => {
+          const matchesColor =
+            !colorFilter ||
+            (v.optionValues.Color ?? v.optionValues.Colour) === colorFilter;
+          const matchesSize =
+            !sizeFilter || v.optionValues.Size === sizeFilter;
+          return matchesColor && matchesSize;
+        });
+        if (!hasMatchingVariant) return false;
       }
       return true;
     });
   }, [products, availability, colorFilter, sizeFilter]);
 
   const activeCategory = categories.find((c) => c.slug === slug);
-  const title =
-    slug === "all"
+  const title = searchQuery
+    ? `Search: "${searchQuery}"`
+    : slug === "all"
       ? featuredOnly
         ? "Featured Silhouettes"
-        : "All Dresses"
+        : "All Pieces"
       : activeCategory?.name ?? slug.replace(/-/g, " ");
 
   const filterControls = (

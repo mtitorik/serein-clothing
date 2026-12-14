@@ -142,6 +142,17 @@ function AccountContent() {
               >
                 {busy ? "Verifying..." : "Verify & Sign In"}
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpSent(false);
+                  setCode("");
+                  setError(null);
+                }}
+                className="w-full text-center text-xs text-[var(--serein-muted)] underline hover:text-[var(--serein-ink)]"
+              >
+                Use a different phone number
+              </button>
             </form>
           )}
         </div>

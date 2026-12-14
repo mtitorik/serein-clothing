@@ -556,17 +556,25 @@ export async function getPublicCmsBundle() {
       .orderBy(asc(banners.slotKey)),
   ]);
 
+  const extCms = settings.notificationsConfigJson as {
+    logoUrl?: string;
+    storefront?: {
+      maintenanceMode?: boolean;
+      maintenanceMessage?: string;
+    };
+  } | null;
+
   return {
     store: {
       storeName: settings.storeName,
-      logoUrl:
-        (settings.notificationsConfigJson as { logoUrl?: string } | null)
-          ?.logoUrl ?? null,
+      logoUrl: extCms?.logoUrl ?? null,
       currencyCode: settings.currencyCode,
       currencySymbol: settings.currencySymbol,
       requirePrepaidDeliveryFee: settings.requirePrepaidDeliveryFee,
       refundsEnabled: settings.refundsEnabled,
       returnWindowDays: settings.returnWindowDays,
+      maintenanceMode: Boolean(extCms?.storefront?.maintenanceMode),
+      maintenanceMessage: extCms?.storefront?.maintenanceMessage ?? null,
     },
     menus: {
       header: menus.filter((m) => m.location === "header"),

@@ -131,7 +131,11 @@ export function BagDrawer() {
                           </span>
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={
+                              busy ||
+                              (!item.isPreorder &&
+                                item.quantity >= item.availableQty)
+                            }
                             onClick={() =>
                               updateBagQty(item.variantId, item.quantity + 1)
                             }
@@ -147,6 +151,17 @@ export function BagDrawer() {
                           {Number.parseFloat(item.lineTotal).toLocaleString()}
                         </p>
                       </div>
+                      {!item.isPreorder && item.availableQty <= 0 ? (
+                        <p className="mt-1.5 text-[11px] font-medium text-red-600">
+                          Out of stock — please remove this item to checkout.
+                        </p>
+                      ) : !item.isPreorder &&
+                        item.quantity > item.availableQty ? (
+                        <p className="mt-1.5 text-[11px] font-medium text-amber-700">
+                          Only {item.availableQty} left in stock — please reduce
+                          quantity.
+                        </p>
+                      ) : null}
                     </div>
                   </li>
                 );
@@ -169,11 +184,16 @@ export function BagDrawer() {
             </p>
             <button
               type="button"
+              disabled={cart.items.some(
+                (i) =>
+                  !i.isPreorder &&
+                  (i.availableQty <= 0 || i.quantity > i.availableQty)
+              )}
               onClick={() => {
                 setBagOpen(false);
                 setCheckoutOpen(true);
               }}
-              className="mt-4 w-full rounded-full bg-[var(--serein-ink)] py-3 text-xs font-semibold tracking-[0.12em] text-[var(--serein-bg)] uppercase transition-opacity hover:opacity-90"
+              className="mt-4 w-full rounded-full bg-[var(--serein-ink)] py-3 text-xs font-semibold tracking-[0.12em] text-[var(--serein-bg)] uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               Proceed to Checkout
             </button>

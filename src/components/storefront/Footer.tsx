@@ -83,7 +83,7 @@ export function Footer() {
           <p>
             &copy; {new Date().getFullYear()} {storeName}. All rights reserved.
           </p>
-          <p>Crafted on Headless Single-Tenant Commerce Engine</p>
+          <p>Cash on Delivery &amp; Online Payments · Nationwide Delivery</p>
         </div>
       </div>
     </footer>

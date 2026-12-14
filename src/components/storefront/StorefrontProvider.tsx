@@ -38,7 +38,8 @@ interface StorefrontContextValue {
   addToBag: (
     variantId: string,
     quantity?: number,
-    productId?: string
+    productId?: string,
+    options?: { openBag?: boolean }
   ) => Promise<void>;
   updateBagQty: (variantId: string, quantity: number) => Promise<void>;
   toggleWishlist: (
@@ -84,6 +85,15 @@ export function StorefrontProvider({
   const [wishlistOpen, setWishlistOpen] = React.useState(false);
   const [accountOpen, setAccountOpen] = React.useState(false);
   const [busyVariantId, setBusyVariantId] = React.useState<string | null>(null);
+  const [toastError, setToastError] = React.useState<string | null>(null);
+
+  const showError = React.useCallback((err: unknown, fallback: string) => {
+    const msg = err instanceof Error ? err.message : fallback;
+    setToastError(msg);
+    window.setTimeout(() => {
+      setToastError((prev) => (prev === msg ? null : prev));
+    }, 4000);
+  }, []);
 
   const refreshCart = React.useCallback(async () => {
     try {
@@ -129,22 +139,31 @@ export function StorefrontProvider({
   }, []);
 
   const addToBag = React.useCallback(
-    async (variantId: string, quantity = 1, productId?: string) => {
+    async (
+      variantId: string,
+      quantity = 1,
+      productId?: string,
+      options?: { openBag?: boolean }
+    ) => {
       setBusyVariantId(variantId);
       try {
         const updated = await apiClient.addCartItem(variantId, quantity);
         setCart(updated);
-        setBagOpen(true);
+        if (options?.openBag !== false) {
+          setBagOpen(true);
+        }
         apiClient.trackEvent({
           eventType: "cart_add",
           productId: productId ?? null,
           variantId,
         });
+      } catch (err) {
+        showError(err, "Could not add item to bag");
       } finally {
         setBusyVariantId(null);
       }
     },
-    []
+    [showError]
   );
 
   const updateBagQty = React.useCallback(
@@ -153,11 +172,13 @@ export function StorefrontProvider({
       try {
         const updated = await apiClient.updateCartItem(variantId, quantity);
         setCart(updated);
+      } catch (err) {
+        showError(err, "Could not update bag quantity");
       } finally {
         setBusyVariantId(null);
       }
     },
-    []
+    [showError]
   );
 
   const isWishlisted = React.useCallback(
@@ -168,20 +189,24 @@ export function StorefrontProvider({
 
   const toggleWishlist = React.useCallback(
     async (productId: string, variantId?: string | null) => {
-      const exists = wishlist.items.some((i) => i.productId === productId);
-      const updated = exists
-        ? await apiClient.removeWishlistItem(productId)
-        : await apiClient.addWishlistItem(productId, variantId);
-      setWishlist(updated);
-      if (!exists) {
-        apiClient.trackEvent({
-          eventType: "wishlist_add",
-          productId,
-          variantId: variantId ?? null,
-        });
+      try {
+        const exists = wishlist.items.some((i) => i.productId === productId);
+        const updated = exists
+          ? await apiClient.removeWishlistItem(productId)
+          : await apiClient.addWishlistItem(productId, variantId);
+        setWishlist(updated);
+        if (!exists) {
+          apiClient.trackEvent({
+            eventType: "wishlist_add",
+            productId,
+            variantId: variantId ?? null,
+          });
+        }
+      } catch (err) {
+        showError(err, "Could not update wishlist");
       }
     },
-    [wishlist.items]
+    [wishlist.items, showError]
   );
 
   const setCustomerSession = React.useCallback(
@@ -237,6 +262,11 @@ export function StorefrontProvider({
       }}
     >
       {children}
+      {toastError ? (
+        <div className="fixed bottom-5 left-1/2 z-[70] -translate-x-1/2 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700 shadow-lg">
+          {toastError}
+        </div>
+      ) : null}
     </StorefrontContext.Provider>
   );
 }

@@ -2,21 +2,33 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Check, Copy, X } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import type { StorefrontPopup } from "@/types/api-contract";
 
 export function StorefrontPopupModal() {
+  const pathname = usePathname();
   const [popup, setPopup] = React.useState<StorefrontPopup | null>(null);
   const [open, setOpen] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
 
   React.useEffect(() => {
+    const pageKey =
+      pathname === "/"
+        ? "home"
+        : pathname.startsWith("/products/")
+          ? "product"
+          : pathname.startsWith("/collections/")
+            ? "collection"
+            : null;
+    if (!pageKey) return;
+
     let active = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     apiClient
-      .getPopups("home")
+      .getPopups(pageKey)
       .then((list) => {
         if (!active || list.length === 0) return;
         const first = list[0]!;
@@ -47,7 +59,7 @@ export function StorefrontPopupModal() {
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [pathname]);
 
   if (!open || !popup) return null;
 

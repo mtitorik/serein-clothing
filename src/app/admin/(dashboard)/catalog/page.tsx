@@ -337,6 +337,7 @@ export default function AdminCatalogPage() {
   );
   const [editingProduct, setEditingProduct] = React.useState<AdminProduct | null>(null);
   const [editDetailLoading, setEditDetailLoading] = React.useState(false);
+  const [editDetailFailed, setEditDetailFailed] = React.useState(false);
   const [editProdForm, setEditProdForm] = React.useState({
     title: "",
     slug: "",
@@ -580,6 +581,7 @@ export default function AdminCatalogPage() {
     });
 
     setEditDetailLoading(true);
+    setEditDetailFailed(false);
     void adminFetch<
       AdminProduct & {
         seoTitle?: string | null;
@@ -633,7 +635,12 @@ export default function AdminCatalogPage() {
           })),
         }));
       })
-      .catch(() => undefined)
+      .catch(() => {
+        setEditDetailFailed(true);
+        toast.error(
+          "Failed to load full product details. Close and reopen before saving."
+        );
+      })
       .finally(() => setEditDetailLoading(false));
   }
 
@@ -2527,8 +2534,16 @@ export default function AdminCatalogPage() {
                   >
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm">
-                    Save Changes
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={editDetailLoading || editDetailFailed}
+                  >
+                    {editDetailLoading
+                      ? "Loading details..."
+                      : editDetailFailed
+                        ? "Reload required"
+                        : "Save Changes"}
                   </Button>
                 </div>
               </form>

@@ -237,7 +237,7 @@ export function DressProductCard({
               <Plus className="h-3 w-3" />
             </div>
             <div className="flex flex-wrap gap-1">
-              {sizeVariants.slice(0, 5).map((sv) => {
+              {sizeVariants.map((sv) => {
                 const size = getSizeName(sv);
                 const disabled = sv.availableQty <= 0 && !sv.isPreorder;
                 return (

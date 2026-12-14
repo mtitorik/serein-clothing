@@ -6,6 +6,8 @@ export interface StorefrontStoreSettings {
   requirePrepaidDeliveryFee: boolean;
   refundsEnabled: boolean;
   returnWindowDays: number;
+  maintenanceMode?: boolean;
+  maintenanceMessage?: string | null;
 }
 
 export interface NavigationMenuItem {

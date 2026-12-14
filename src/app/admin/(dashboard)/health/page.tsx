@@ -48,6 +48,8 @@ export default function AdminHealthPage() {
   const [pruning, setPruning] = React.useState(false);
   const [copiedSnippet, setCopiedSnippet] = React.useState(false);
 
+  const initializedSettingsRef = React.useRef(false);
+
   const load = React.useCallback(
     async (manual = false) => {
       if (manual) setRefreshing(true);
@@ -56,8 +58,11 @@ export default function AdminHealthPage() {
           `/api/admin/health?surface=${surface}&range=${range}&ping=1`
         );
         setData(res);
-        setStorefrontUrl(res.settings.storefrontUrl ?? "");
-        setRetentionDays(String(res.settings.retentionDays));
+        if (!initializedSettingsRef.current || manual) {
+          setStorefrontUrl(res.settings.storefrontUrl ?? "");
+          setRetentionDays(String(res.settings.retentionDays));
+          initializedSettingsRef.current = true;
+        }
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to load site health");
       } finally {

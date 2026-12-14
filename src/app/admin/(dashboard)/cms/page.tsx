@@ -90,6 +90,8 @@ export default function AdminCmsPage() {
   const [redirects, setRedirects] = React.useState<SlugRedirect[]>([]);
 
   const [editingPopupId, setEditingPopupId] = React.useState<string | null>(null);
+  const [editingSlideId, setEditingSlideId] = React.useState<string | null>(null);
+  const [editingPageId, setEditingPageId] = React.useState<string | null>(null);
   const [popupForm, setPopupForm] = React.useState({
     title: "",
     subtitle: "",
@@ -117,6 +119,7 @@ export default function AdminCmsPage() {
     title: "",
     subtitle: "",
     desktopImageUrl: "",
+    mobileImageUrl: "",
     ctaLabel: "",
     ctaUrl: "",
     sortOrder: 0,
@@ -132,6 +135,7 @@ export default function AdminCmsPage() {
     slug: "",
     contentHtml: "",
     seoTitle: "",
+    seoDescription: "",
     isPublished: true,
   });
   const [redirectForm, setRedirectForm] = React.useState({
@@ -301,7 +305,9 @@ export default function AdminCmsPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Add Hero Slide</CardTitle>
+              <CardTitle>
+                {editingSlideId ? "Edit Hero Slide" : "Add Hero Slide"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <form
@@ -309,14 +315,32 @@ export default function AdminCmsPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   void runAction(async () => {
-                    await adminFetch("/api/admin/cms/hero-slides", {
-                      method: "POST",
-                      body: JSON.stringify(slideForm),
-                    });
+                    const payload = {
+                      ...slideForm,
+                      mobileImageUrl: slideForm.mobileImageUrl.trim() || null,
+                    };
+                    if (editingSlideId) {
+                      await adminFetch(
+                        `/api/admin/cms/hero-slides/${editingSlideId}`,
+                        {
+                          method: "PATCH",
+                          body: JSON.stringify(payload),
+                        }
+                      );
+                      toast.success("Hero slide updated.");
+                    } else {
+                      await adminFetch("/api/admin/cms/hero-slides", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                      });
+                      toast.success("Hero slide created.");
+                    }
+                    setEditingSlideId(null);
                     setSlideForm({
                       title: "",
                       subtitle: "",
                       desktopImageUrl: "",
+                      mobileImageUrl: "",
                       ctaLabel: "",
                       ctaUrl: "",
                       sortOrder: 0,
@@ -341,6 +365,12 @@ export default function AdminCmsPage() {
                   onChange={(url) => setSlideForm({ ...slideForm, desktopImageUrl: url })}
                   label="Upload Desktop Image (WebP)"
                 />
+                <ImageUploader
+                  folder="hero-slides"
+                  value={slideForm.mobileImageUrl}
+                  onChange={(url) => setSlideForm({ ...slideForm, mobileImageUrl: url })}
+                  label="Upload Mobile Image (Optional)"
+                />
                 <Input
                   placeholder="CTA Label (e.g. Shop Now)"
                   value={slideForm.ctaLabel}
@@ -351,13 +381,41 @@ export default function AdminCmsPage() {
                   value={slideForm.ctaUrl}
                   onChange={(e) => setSlideForm({ ...slideForm, ctaUrl: e.target.value })}
                 />
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={!slideForm.desktopImageUrl}
-                >
-                  <Plus className="h-4 w-4" /> Create Slide
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    type="submit"
+                    className="flex-1"
+                    disabled={!slideForm.desktopImageUrl}
+                  >
+                    {editingSlideId ? (
+                      "Save Slide"
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" /> Create Slide
+                      </>
+                    )}
+                  </Button>
+                  {editingSlideId ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingSlideId(null);
+                        setSlideForm({
+                          title: "",
+                          subtitle: "",
+                          desktopImageUrl: "",
+                          mobileImageUrl: "",
+                          ctaLabel: "",
+                          ctaUrl: "",
+                          sortOrder: 0,
+                        });
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  ) : null}
+                </div>
               </form>
             </CardContent>
           </Card>
@@ -389,19 +447,40 @@ export default function AdminCmsPage() {
                         ) : null}
                       </div>
                     </div>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() =>
-                        void runAction(async () => {
-                          await adminFetch(`/api/admin/cms/hero-slides/${s.id}`, {
-                            method: "DELETE",
+                    <div className="flex items-center gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Edit hero slide"
+                        onClick={() => {
+                          setEditingSlideId(s.id);
+                          setSlideForm({
+                            title: s.title,
+                            subtitle: s.subtitle ?? "",
+                            desktopImageUrl: s.desktopImageUrl,
+                            mobileImageUrl: s.mobileImageUrl ?? "",
+                            ctaLabel: s.ctaLabel ?? "",
+                            ctaUrl: s.ctaUrl ?? "",
+                            sortOrder: s.sortOrder,
                           });
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4 text-muted-foreground" />
-                    </Button>
+                        }}
+                      >
+                        <Pencil className="h-4 w-4 text-muted-foreground" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() =>
+                          void runAction(async () => {
+                            await adminFetch(`/api/admin/cms/hero-slides/${s.id}`, {
+                              method: "DELETE",
+                            });
+                          })
+                        }
+                      >
+                        <Trash2 className="h-4 w-4 text-muted-foreground" />
+                      </Button>
+                    </div>
                   </div>
                 ))
               )}
@@ -515,7 +594,9 @@ export default function AdminCmsPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Add Static Page</CardTitle>
+              <CardTitle>
+                {editingPageId ? "Edit Static Page" : "Add Static Page"}
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <form
@@ -523,15 +604,30 @@ export default function AdminCmsPage() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   void runAction(async () => {
-                    await adminFetch("/api/admin/cms/pages", {
-                      method: "POST",
-                      body: JSON.stringify(pageForm),
-                    });
+                    const payload = {
+                      ...pageForm,
+                      seoDescription: pageForm.seoDescription.trim() || null,
+                    };
+                    if (editingPageId) {
+                      await adminFetch(`/api/admin/cms/pages/${editingPageId}`, {
+                        method: "PATCH",
+                        body: JSON.stringify(payload),
+                      });
+                      toast.success("Static page updated.");
+                    } else {
+                      await adminFetch("/api/admin/cms/pages", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                      });
+                      toast.success("Static page created.");
+                    }
+                    setEditingPageId(null);
                     setPageForm({
                       title: "",
                       slug: "",
                       contentHtml: "",
                       seoTitle: "",
+                      seoDescription: "",
                       isPublished: true,
                     });
                   });
@@ -554,14 +650,48 @@ export default function AdminCmsPage() {
                   value={pageForm.seoTitle}
                   onChange={(e) => setPageForm({ ...pageForm, seoTitle: e.target.value })}
                 />
+                <Input
+                  placeholder="SEO Description (optional)"
+                  value={pageForm.seoDescription}
+                  onChange={(e) =>
+                    setPageForm({ ...pageForm, seoDescription: e.target.value })
+                  }
+                />
                 <Textarea
                   placeholder="HTML Content"
                   value={pageForm.contentHtml}
                   onChange={(e) => setPageForm({ ...pageForm, contentHtml: e.target.value })}
                 />
-                <Button type="submit" className="w-full">
-                  <Plus className="h-4 w-4" /> Create Page
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="submit" className="flex-1">
+                    {editingPageId ? (
+                      "Save Page"
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" /> Create Page
+                      </>
+                    )}
+                  </Button>
+                  {editingPageId ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingPageId(null);
+                        setPageForm({
+                          title: "",
+                          slug: "",
+                          contentHtml: "",
+                          seoTitle: "",
+                          seoDescription: "",
+                          isPublished: true,
+                        });
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  ) : null}
+                </div>
               </form>
             </CardContent>
           </Card>
@@ -587,6 +717,24 @@ export default function AdminCmsPage() {
                       <Badge variant={p.isPublished ? "success" : "secondary"}>
                         {p.isPublished ? "Published" : "Draft"}
                       </Badge>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label="Edit static page"
+                        onClick={() => {
+                          setEditingPageId(p.id);
+                          setPageForm({
+                            title: p.title,
+                            slug: p.slug,
+                            contentHtml: p.contentHtml,
+                            seoTitle: p.seoTitle ?? "",
+                            seoDescription: p.seoDescription ?? "",
+                            isPublished: p.isPublished,
+                          });
+                        }}
+                      >
+                        <Pencil className="h-4 w-4 text-muted-foreground" />
+                      </Button>
                       <Button
                         size="icon"
                         variant="ghost"

@@ -66,6 +66,8 @@ export default function AdminReturnsPage() {
   const [payoutRef, setPayoutRef] = React.useState("");
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [resolving, setResolving] = React.useState(false);
 
   const load = React.useCallback(async () => {
     try {
@@ -141,6 +143,7 @@ export default function AdminReturnsPage() {
   ) {
     setError(null);
     setNotice(null);
+    setResolving(true);
     try {
       const res = await adminFetch<{ exchangeOrderId?: string | null }>(
         `/api/admin/returns/${row.id}`,
@@ -182,11 +185,18 @@ export default function AdminReturnsPage() {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Resolution failed");
+    } finally {
+      setResolving(false);
     }
   }
 
   const filtered = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return requests.filter((r) => {
+      if (q) {
+        const hay = `${r.orderNumber} ${r.customerName} ${r.customerPhone}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
       if (queueTab === "requested") return r.status === "requested";
       if (queueTab === "approved") return r.status === "approved";
       if (queueTab === "exchanges") return r.requestType === "exchange";
@@ -194,11 +204,12 @@ export default function AdminReturnsPage() {
         return r.status === "completed" || r.status === "rejected";
       return true;
     });
-  }, [requests, queueTab]);
+  }, [requests, queueTab, searchQuery]);
 
   return (
     <div className="space-y-5">
-      <SegmentedTabs
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SegmentedTabs
         layoutId="returns-queue-tabs"
         value={queueTab}
         onChange={setQueueTab}
@@ -227,7 +238,14 @@ export default function AdminReturnsPage() {
             ).length,
           },
         ]}
-      />
+        />
+        <Input
+          placeholder="Search order #, customer, or phone..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="w-full sm:w-64"
+        />
+      </div>
 
       {notice ? (
         <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
@@ -590,12 +608,14 @@ export default function AdminReturnsPage() {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       className="flex-1"
+                      disabled={resolving}
                       onClick={() => void resolve(activeReturn, "approved")}
                     >
-                      Approve (Await Warehouse Return)
+                      {resolving ? "Saving..." : "Approve (Await Warehouse Return)"}
                     </Button>
                     <Button
                       variant="outline"
+                      disabled={resolving}
                       onClick={() => void resolve(activeReturn, "rejected")}
                     >
                       Reject
@@ -604,6 +624,7 @@ export default function AdminReturnsPage() {
                   <Button
                     variant="outline"
                     className="w-full"
+                    disabled={resolving}
                     onClick={() => void resolve(activeReturn, "completed")}
                   >
                     {activeReturn.requestType === "exchange"
@@ -615,14 +636,18 @@ export default function AdminReturnsPage() {
                 <div className="flex flex-wrap gap-2 pt-2">
                   <Button
                     className="flex-1"
+                    disabled={resolving}
                     onClick={() => void resolve(activeReturn, "completed")}
                   >
-                    {activeReturn.requestType === "exchange"
-                      ? "Mark Received & Create Exchange Order"
-                      : "Mark Received & Complete"}
+                    {resolving
+                      ? "Processing..."
+                      : activeReturn.requestType === "exchange"
+                        ? "Mark Received & Create Exchange Order"
+                        : "Mark Received & Complete"}
                   </Button>
                   <Button
                     variant="outline"
+                    disabled={resolving}
                     onClick={() => void resolve(activeReturn, "rejected")}
                   >
                     Reject

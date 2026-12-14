@@ -69,6 +69,21 @@ export function CheckoutDrawer() {
   const [useCredit, setUseCredit] = React.useState(false);
   const [useCoins, setUseCoins] = React.useState(false);
   const [couponCode, setCouponCode] = React.useState("");
+  const [appliedCoupon, setAppliedCoupon] = React.useState<{
+    couponCode: string | null;
+    discountAmount: number;
+    freeShipping: boolean;
+    vatRatePct: number;
+    exclusiveVat: number;
+  }>({
+    couponCode: null,
+    discountAmount: 0,
+    freeShipping: false,
+    vatRatePct: 0,
+    exclusiveVat: 0,
+  });
+  const [couponBusy, setCouponBusy] = React.useState(false);
+  const [couponError, setCouponError] = React.useState<string | null>(null);
 
   const [submitting, setSubmitting] = React.useState(false);
   const [paying, setPaying] = React.useState(false);
@@ -210,15 +225,34 @@ export function CheckoutDrawer() {
     checkoutOpen,
   ]);
 
+  // Keep VAT / applied coupon preview synced with subtotal changes
+  React.useEffect(() => {
+    if (!checkoutOpen) return;
+    const sub = Number.parseFloat(cart.subtotalAmount || "0") || 0;
+    if (sub <= 0) return;
+    apiClient
+      .previewCheckout({
+        subtotalAmount: sub,
+        couponCode: appliedCoupon.couponCode ?? undefined,
+      })
+      .then((res) => setAppliedCoupon(res))
+      .catch(() => undefined);
+  }, [checkoutOpen, cart.subtotalAmount, appliedCoupon.couponCode]);
+
   if (!checkoutOpen) return null;
 
   const subtotal = Number.parseFloat(cart.subtotalAmount || "0") || 0;
-  const shippingFee =
+  const rawShippingFee =
     Number.parseFloat(String(shippingQuote?.shippingFee ?? "0")) || 0;
+  const shippingFee = appliedCoupon.freeShipping ? 0 : rawShippingFee;
+  const couponDiscount = appliedCoupon.discountAmount;
+  const exclusiveVat = appliedCoupon.exclusiveVat;
+  const grossTotal =
+    Math.max(0, subtotal - couponDiscount) + exclusiveVat + shippingFee;
   const selectedZone = zones.find((z) => z.id === selectedZoneId);
-  const maxCredit = wallet ? Math.min(wallet.creditBalance, subtotal + shippingFee) : 0;
+  const maxCredit = wallet ? Math.min(wallet.creditBalance, grossTotal) : 0;
   const creditApplied = useCredit ? maxCredit : 0;
-  const remainingAfterCredit = Math.max(0, subtotal + shippingFee - creditApplied);
+  const remainingAfterCredit = Math.max(0, grossTotal - creditApplied);
   const maxCoinDiscount = wallet
     ? Math.min(wallet.coinValueInCurrency, remainingAfterCredit)
     : 0;
@@ -231,8 +265,48 @@ export function CheckoutDrawer() {
     : 0;
   const finalTotal = Math.max(
     0,
-    subtotal + shippingFee - creditApplied - coinDiscount
+    Math.round((grossTotal - creditApplied - coinDiscount) * 100) / 100
   );
+
+  const isSignedInSamePhone = Boolean(
+    customer &&
+      customer.phone.replace(/\D/g, "").slice(-10) ===
+        customerPhone.replace(/\D/g, "").slice(-10)
+  );
+
+  async function handleApplyCoupon() {
+    const trimmed = couponCode.trim().toUpperCase();
+    setCouponError(null);
+    if (!trimmed) {
+      setAppliedCoupon((prev) => ({
+        ...prev,
+        couponCode: null,
+        discountAmount: 0,
+        freeShipping: false,
+      }));
+      return;
+    }
+    setCouponBusy(true);
+    try {
+      const res = await apiClient.previewCheckout({
+        subtotalAmount: subtotal,
+        couponCode: trimmed,
+      });
+      setAppliedCoupon(res);
+    } catch (err) {
+      setCouponError(
+        err instanceof Error ? err.message : "Invalid coupon code"
+      );
+      setAppliedCoupon((prev) => ({
+        ...prev,
+        couponCode: null,
+        discountAmount: 0,
+        freeShipping: false,
+      }));
+    } finally {
+      setCouponBusy(false);
+    }
+  }
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
@@ -566,7 +640,7 @@ export function CheckoutDrawer() {
                         />
                       </label>
                     ) : null}
-                    {(useCoins || useCredit) && !customer ? (
+                    {(useCoins || useCredit) && !isSignedInSamePhone ? (
                       <div className="space-y-2 border-t border-[var(--serein-border)] pt-2">
                         {!otpRequested ? (
                           <button
@@ -582,6 +656,8 @@ export function CheckoutDrawer() {
                             <input
                               id="checkout-wallet-otp"
                               name="walletOtpCode"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
                               required
                               placeholder="Enter OTP code to apply coins/credit"
                               value={otpCode}
@@ -704,13 +780,38 @@ export function CheckoutDrawer() {
                     Online Payment
                   </button>
                 </div>
-                <div className="pt-2">
-                  <input
-                    placeholder="Promo / Coupon code (optional, e.g. WELCOME10)"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[var(--serein-ink)]"
-                  />
+                <div className="space-y-1.5 pt-2">
+                  <div className="flex gap-2">
+                    <input
+                      placeholder="Promo / Coupon code (e.g. WELCOME10)"
+                      value={couponCode}
+                      onChange={(e) => {
+                        setCouponCode(e.target.value.toUpperCase());
+                        setCouponError(null);
+                      }}
+                      className="flex-1 rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[var(--serein-ink)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={couponBusy}
+                      onClick={() => void handleApplyCoupon()}
+                      className="rounded-lg border border-[var(--serein-ink)] px-3.5 py-2 text-xs font-semibold text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)] disabled:opacity-50"
+                    >
+                      {couponBusy ? "..." : "Apply"}
+                    </button>
+                  </div>
+                  {couponError ? (
+                    <p className="text-[11px] text-red-600">{couponError}</p>
+                  ) : appliedCoupon.couponCode ? (
+                    <p className="text-[11px] font-medium text-emerald-700">
+                      Applied {appliedCoupon.couponCode}
+                      {appliedCoupon.discountAmount > 0
+                        ? ` (-${currencySymbol}${appliedCoupon.discountAmount.toLocaleString()})`
+                        : appliedCoupon.freeShipping
+                          ? " (Free Shipping)"
+                          : ""}
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </form>
@@ -733,6 +834,24 @@ export function CheckoutDrawer() {
                   {subtotal.toLocaleString()}
                 </span>
               </div>
+              {couponDiscount > 0 ? (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Promo ({appliedCoupon.couponCode})</span>
+                  <span className="serein-tabular">
+                    -{currencySymbol}
+                    {couponDiscount.toLocaleString()}
+                  </span>
+                </div>
+              ) : null}
+              {exclusiveVat > 0 ? (
+                <div className="flex justify-between text-[var(--serein-muted)]">
+                  <span>VAT ({appliedCoupon.vatRatePct}%)</span>
+                  <span className="serein-tabular">
+                    {currencySymbol}
+                    {exclusiveVat.toLocaleString()}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex justify-between text-[var(--serein-muted)]">
                 <span>
                   Shipping{" "}
@@ -743,7 +862,7 @@ export function CheckoutDrawer() {
                       : ""}
                 </span>
                 <span className="serein-tabular">
-                  {shippingQuote?.isFreeShipping
+                  {shippingFee === 0
                     ? "Free"
                     : `${currencySymbol}${shippingFee.toLocaleString()}`}
                 </span>
