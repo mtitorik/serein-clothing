@@ -68,6 +68,7 @@ export function CheckoutDrawer() {
   } | null>(null);
   const [useCredit, setUseCredit] = React.useState(false);
   const [useCoins, setUseCoins] = React.useState(false);
+  const [couponCode, setCouponCode] = React.useState("");
 
   const [submitting, setSubmitting] = React.useState(false);
   const [paying, setPaying] = React.useState(false);
@@ -288,6 +289,8 @@ export function CheckoutDrawer() {
     try {
       const res = await apiClient.submitCheckout({
         checkoutSessionId: checkoutSessionId || undefined,
+        idempotencyKey: checkoutSessionId || undefined,
+        couponCode: couponCode.trim() ? couponCode.trim().toUpperCase() : undefined,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         shippingZoneId: selectedZoneId,
@@ -700,6 +703,14 @@ export function CheckoutDrawer() {
                   >
                     Online Payment
                   </button>
+                </div>
+                <div className="pt-2">
+                  <input
+                    placeholder="Promo / Coupon code (optional, e.g. WELCOME10)"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[var(--serein-ink)]"
+                  />
                 </div>
               </div>
             </form>

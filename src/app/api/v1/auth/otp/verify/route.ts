@@ -3,6 +3,7 @@ import { z } from "zod";
 import { buildCorsHeaders, getClientIp, requirePublishableApiKey } from "@/lib/api-auth";
 import { handleApiError, ok } from "@/lib/api-response";
 import { getGuestSessionTokenFromRequest } from "@/lib/customer-auth";
+import { normalizePhone } from "@/lib/phone";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { verifyCustomerOtpAndLogin } from "@/modules/auth/customer-auth.service";
 
@@ -28,8 +29,9 @@ export async function POST(req: NextRequest) {
       windowMs: 10 * 60 * 1000,
     });
     const body = schema.parse(await req.json());
+    const normalizedPhone = normalizePhone(body.phone);
     enforceRateLimit({
-      key: `otp-verify:phone:${body.phone.trim()}`,
+      key: `otp-verify:phone:${normalizedPhone}`,
       limit: 5,
       windowMs: 10 * 60 * 1000,
       message: "Too many invalid OTP attempts. Request a new OTP code.",

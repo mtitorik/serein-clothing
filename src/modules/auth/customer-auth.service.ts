@@ -7,12 +7,14 @@ import {
   customerOtpCodes,
   customers,
   customerWallets,
+  orders,
   wishlistItems,
   wishlists,
 } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { getEnv } from "@/lib/env";
 import { normalizePhone } from "@/lib/phone";
+import { dispatchNotification } from "@/modules/notifications/notification.service";
 
 const OTP_TTL_MS = 1000 * 60 * 10; // 10 minutes
 const CUSTOMER_TOKEN_TTL_SEC = 60 * 60 * 24 * 30; // 30 days
@@ -108,9 +110,12 @@ export async function requestCustomerOtp(input: {
     expiresAt,
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    console.info(`[OTP:${purpose}] Phone=${phone} Code=${code}`);
-  }
+  await dispatchNotification({
+    event: "otp_code",
+    phone,
+    message: `Your verification code is ${code}. It expires in 10 minutes.`,
+    metadata: { purpose },
+  });
 
   return {
     phone,
@@ -188,11 +193,24 @@ export async function verifyCustomerOtpAndLogin(input: {
       customer = updated!;
     }
 
-    // Link any pre-existing phone-anchored guest wallet to this customer account
+    if (customer.riskFlag === "blocked") {
+      throw new AppError(
+        "This account is currently restricted. Please contact support.",
+        403,
+        "CUSTOMER_BLOCKED"
+      );
+    }
+
+    // Link any pre-existing phone-anchored guest wallet & guest orders to this customer account
     await tx
       .update(customerWallets)
       .set({ customerId: customer.id, updatedAt: new Date() })
       .where(eq(customerWallets.phone, phone));
+
+    await tx
+      .update(orders)
+      .set({ customerId: customer.id, updatedAt: new Date() })
+      .where(and(eq(orders.customerPhone, phone), isNull(orders.customerId)));
 
     // Merge guest cart and wishlist into customer account if session token provided
     if (input.guestSessionToken) {

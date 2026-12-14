@@ -364,6 +364,11 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  cancelOrder: (payload: { orderNumber: string; phone: string }) =>
+    request<{ orderNumber: string; orderStatus: string }>("/orders/cancel", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   // Analytics Funnel Events
   trackEvent: (payload: {

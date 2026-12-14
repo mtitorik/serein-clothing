@@ -3,6 +3,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type DbTransaction, withTransaction } from "@/db";
 import {
+  coupons,
+  customers,
   inventoryLevels,
   orderItems,
   orders,
@@ -61,6 +63,8 @@ export const submitCheckoutSchema = z.object({
     )
     .min(1),
   paymentMethod: z.enum(["cod", "online", "hybrid"]).default("cod"),
+  couponCode: z.string().max(64).optional(),
+  idempotencyKey: z.string().min(8).max(128).optional(),
   walletCreditToUse: z.number().min(0).default(0),
   coinsToRedeem: z.number().int().min(0).default(0),
   walletOtpCode: z.string().optional(),
@@ -209,10 +213,24 @@ export async function reserveCheckoutStock(
         | { id: string; available_qty: number; reserved_qty: number }
         | undefined;
       if (row) {
+        const [varInfo] = await tx
+          .select({
+            variantPreorder: productVariants.isPreorder,
+            productPreorder: products.isPreorder,
+          })
+          .from(productVariants)
+          .innerJoin(products, eq(productVariants.productId, products.id))
+          .where(eq(productVariants.id, prev.variantId))
+          .limit(1);
+        const isPreorder = Boolean(
+          varInfo?.variantPreorder || varInfo?.productPreorder
+        );
         await tx
           .update(inventoryLevels)
           .set({
-            availableQty: Number(row.available_qty) + prev.quantity,
+            availableQty: isPreorder
+              ? Number(row.available_qty)
+              : Number(row.available_qty) + prev.quantity,
             reservedQty: Math.max(0, Number(row.reserved_qty) - prev.quantity),
             updatedAt: new Date(),
           })
@@ -274,8 +292,78 @@ export async function submitCheckoutOrder(
   }
 
   const order = await withTransaction(async (tx) => {
+    // Idempotency check: prevent duplicate orders on double-click or network retry
+    if (input.idempotencyKey) {
+      const [existingIdem] = await tx
+        .select()
+        .from(webhookEvents)
+        .where(
+          and(
+            eq(webhookEvents.provider, "checkout_idempotency"),
+            eq(webhookEvents.eventId, input.idempotencyKey)
+          )
+        )
+        .limit(1);
+      const existingOrderId = (existingIdem?.payloadJson as { orderId?: string } | null)
+        ?.orderId;
+      if (existingOrderId) {
+        const [existingOrder] = await tx
+          .select()
+          .from(orders)
+          .where(eq(orders.id, existingOrderId))
+          .limit(1);
+        if (existingOrder) {
+          const existingItems = await tx
+            .select()
+            .from(orderItems)
+            .where(eq(orderItems.orderId, existingOrder.id));
+          return {
+            order: existingOrder,
+            items: existingItems.map((ei) => ({
+              variantId: ei.variantId,
+              productTitleSnapshot: ei.productTitleSnapshot,
+              variantLabelSnapshot: ei.variantLabelSnapshot,
+              skuSnapshot: ei.skuSnapshot,
+              quantity: ei.quantity,
+              unitPrice: ei.unitPrice,
+              costPriceSnapshot: ei.costPriceSnapshot,
+              lineTotal: ei.lineTotal,
+            })),
+            requiresPrepaidDelivery:
+              existingOrder.orderStatus === "pending_delivery_fee",
+          };
+        }
+      }
+    }
+
+    // Block checkout for blacklisted / high-risk blocked phone numbers
+    const [existingCustomer] = await tx
+      .select({ id: customers.id, riskFlag: customers.riskFlag })
+      .from(customers)
+      .where(eq(customers.phone, normalizedPhone))
+      .limit(1);
+    if (existingCustomer?.riskFlag === "blocked") {
+      throw new AppError(
+        "This phone number is currently restricted from placing orders. Please contact support.",
+        403,
+        "CUSTOMER_BLOCKED"
+      );
+    }
+
+    // Merge duplicate variantId lines cleanly
+    const mergedItemMap = new Map<string, number>();
+    for (const item of input.items) {
+      mergedItemMap.set(
+        item.variantId,
+        (mergedItemMap.get(item.variantId) ?? 0) + item.quantity
+      );
+    }
+    const mergedItems = Array.from(mergedItemMap.entries()).map(
+      ([variantId, quantity]) => ({ variantId, quantity })
+    );
+
     const defaultWh = await getDefaultWarehouse(tx);
-    const variantIds = input.items.map((i) => i.variantId);
+    const variantIds = mergedItems.map((i) => i.variantId);
 
     const variantRows = await tx
       .select({
@@ -301,7 +389,7 @@ export async function submitCheckoutOrder(
       lineTotal: string;
     }> = [];
 
-    for (const item of input.items) {
+    for (const item of mergedItems) {
       const found = variantMap.get(item.variantId);
       if (!found || !found.variant.isActive || !found.product.isActive) {
         throw new AppError(
@@ -337,13 +425,95 @@ export async function submitCheckoutOrder(
       rateId: input.shippingRateId,
     });
 
-    const shippingFeeNum = Number.parseFloat(shipping.shippingFee);
+    let shippingFeeNum = Number.parseFloat(shipping.shippingFee);
+
+    // Validate & apply coupon code if provided
+    let discountNum = 0;
+    let appliedCouponCode: string | null = null;
+    if (input.couponCode?.trim()) {
+      const normalizedCode = input.couponCode.trim().toUpperCase();
+      const lockedCoupon = await tx.execute(
+        sql`SELECT id FROM coupons WHERE code = ${normalizedCode} FOR UPDATE`
+      );
+      const [coupon] =
+        lockedCoupon.rows.length > 0
+          ? await tx
+              .select()
+              .from(coupons)
+              .where(eq(coupons.code, normalizedCode))
+              .limit(1)
+          : [];
+
+      if (!coupon || !coupon.isActive) {
+        throw new AppError(
+          `Coupon '${normalizedCode}' is invalid or inactive`,
+          400,
+          "INVALID_COUPON"
+        );
+      }
+      const now = new Date();
+      if (coupon.startsAt && now < coupon.startsAt) {
+        throw new AppError("Coupon is not active yet", 400, "COUPON_NOT_STARTED");
+      }
+      if (coupon.endsAt && now > coupon.endsAt) {
+        throw new AppError("Coupon has expired", 400, "COUPON_EXPIRED");
+      }
+      if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) {
+        throw new AppError(
+          "Coupon usage limit has been reached",
+          400,
+          "COUPON_USAGE_LIMIT_REACHED"
+        );
+      }
+      if (
+        coupon.minOrderAmount &&
+        subtotal < Number.parseFloat(coupon.minOrderAmount)
+      ) {
+        throw new AppError(
+          `Minimum order amount for coupon '${normalizedCode}' is ${settings.currencySymbol}${coupon.minOrderAmount}`,
+          400,
+          "COUPON_MIN_ORDER_NOT_MET"
+        );
+      }
+
+      const rawVal = Number.parseFloat(coupon.discountValue);
+      if (coupon.discountType === "percentage") {
+        const clampedPct = Math.min(100, Math.max(0, rawVal));
+        discountNum = Math.round(((subtotal * clampedPct) / 100) * 100) / 100;
+      } else if (coupon.discountType === "fixed") {
+        discountNum = Math.min(subtotal, Math.max(0, rawVal));
+      } else if (coupon.discountType === "free_shipping") {
+        shippingFeeNum = 0;
+      }
+
+      appliedCouponCode = normalizedCode;
+      await tx
+        .update(coupons)
+        .set({
+          usedCount: sql`${coupons.usedCount} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(eq(coupons.id, coupon.id));
+    }
+
+    // Apply store-configured exclusive VAT if enabled in settings
+    const taxCfg = (
+      settings.notificationsConfigJson as {
+        tax?: { vatRatePct?: string; vatInclusive?: boolean };
+      } | null
+    )?.tax;
+    const vatRatePct = Number.parseFloat(taxCfg?.vatRatePct ?? "0") || 0;
+    const exclusiveVat =
+      vatRatePct > 0 && !taxCfg?.vatInclusive
+        ? Math.round((Math.max(0, subtotal - discountNum) * vatRatePct) / 100 * 100) / 100
+        : 0;
+
     const coinValue = Number.parseFloat(settings.coinRedemptionValue);
     const coinDiscountNum =
       Math.round(input.coinsToRedeem * coinValue * 100) / 100;
     const creditUsedNum = Math.round(input.walletCreditToUse * 100) / 100;
 
-    const grossTotal = subtotal + shippingFeeNum;
+    const grossTotal = Math.max(0, subtotal - discountNum) + exclusiveVat + shippingFeeNum;
     const totalDeductions = coinDiscountNum + creditUsedNum;
     if (totalDeductions > grossTotal) {
       throw new AppError(
@@ -396,8 +566,8 @@ export async function submitCheckoutOrder(
         },
         shippingZoneId: input.shippingZoneId,
         subtotalAmount: toNumericString(subtotal),
-        discountAmount: "0.00",
-        shippingFee: shipping.shippingFee,
+        discountAmount: toNumericString(discountNum),
+        shippingFee: toNumericString(shippingFeeNum),
         walletCreditUsed: toNumericString(creditUsedNum),
         coinsRedeemed: input.coinsToRedeem,
         coinDiscountAmount: toNumericString(coinDiscountNum),
@@ -405,6 +575,7 @@ export async function submitCheckoutOrder(
         paymentMethod: input.paymentMethod,
         paymentStatus,
         orderStatus,
+        couponCode: appliedCouponCode,
         utmSource: input.utmSource ?? null,
         utmMedium: input.utmMedium ?? null,
         utmCampaign: input.utmCampaign ?? null,
@@ -418,6 +589,18 @@ export async function submitCheckoutOrder(
         ...pi,
       }))
     );
+
+    if (input.idempotencyKey) {
+      await tx
+        .insert(webhookEvents)
+        .values({
+          provider: "checkout_idempotency",
+          eventId: input.idempotencyKey,
+          eventType: "order_submitted",
+          payloadJson: { orderId: createdOrder!.id, orderNumber: createdOrder!.orderNumber },
+        })
+        .onConflictDoNothing();
+    }
 
     // Handle stock reservations: either attach existing active checkout reservations or reserve now
     const checkoutSessionId =
@@ -436,8 +619,8 @@ export async function submitCheckoutOrder(
       : [];
 
     const reservationsMatchItems =
-      activeReservations.length === input.items.length &&
-      input.items.every((item) =>
+      activeReservations.length === mergedItems.length &&
+      mergedItems.every((item) =>
         activeReservations.some(
           (r) => r.variantId === item.variantId && r.quantity === item.quantity
         )
@@ -455,7 +638,7 @@ export async function submitCheckoutOrder(
         warehouseId: defaultWh.id,
         checkoutSessionId,
         orderId: createdOrder!.id,
-        items: input.items,
+        items: mergedItems,
         expiresAt:
           reservationExpiresAt ??
           new Date(Date.now() + settings.stockReservationMinutes * 60 * 1000),
@@ -601,11 +784,17 @@ export async function handlePaymentWebhook(input: {
       payloadJson: input.rawPayload,
     });
 
-    const [order] = await tx
-      .select()
-      .from(orders)
-      .where(eq(orders.orderNumber, input.orderNumber))
-      .limit(1);
+    const lockedOrder = await tx.execute(
+      sql`SELECT id FROM orders WHERE order_number = ${input.orderNumber} FOR UPDATE`
+    );
+    const [order] =
+      lockedOrder.rows.length > 0
+        ? await tx
+            .select()
+            .from(orders)
+            .where(eq(orders.orderNumber, input.orderNumber))
+            .limit(1)
+        : [];
 
     if (!order) {
       throw new AppError("Order not found for payment webhook", 404, "ORDER_NOT_FOUND");
@@ -620,12 +809,29 @@ export async function handlePaymentWebhook(input: {
     }
 
     const nextPaymentStatus =
-      input.eventType === "payment_succeeded" ? "paid" : "unpaid";
+      input.eventType === "payment_succeeded"
+        ? "paid"
+        : order.paymentStatus === "paid"
+          ? "paid"
+          : "unpaid";
+
+    // Never regress orders that have already progressed past confirmation
+    const advancedStatuses = new Set([
+      "packed",
+      "shipped",
+      "delivered",
+      "pending_restock_inspection",
+      "returned",
+      "exchanged",
+    ]);
+    const nextOrderStatus = advancedStatuses.has(order.orderStatus)
+      ? order.orderStatus
+      : "confirmed";
 
     const [updatedOrder] = await tx
       .update(orders)
       .set({
-        orderStatus: "confirmed",
+        orderStatus: nextOrderStatus,
         paymentStatus: nextPaymentStatus,
         reservationExpiresAt: null,
         updatedAt: new Date(),

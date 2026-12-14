@@ -6,6 +6,7 @@ import {
   requirePublishableApiKey,
 } from "@/lib/api-auth";
 import { handleApiError, ok } from "@/lib/api-response";
+import { normalizePhone } from "@/lib/phone";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getStoreSettings } from "@/modules/cms/cms.service";
 import { getWalletSummaryByPhone } from "@/modules/wallet/wallet.service";
@@ -29,10 +30,16 @@ export async function POST(req: NextRequest) {
     requirePublishableApiKey(req);
     enforceRateLimit({
       key: `wallet-lookup:ip:${getClientIp(req)}`,
-      limit: 30,
+      limit: 12,
       windowMs: 5 * 60 * 1000,
     });
     const body = schema.parse(await req.json());
+    const normalizedPhone = normalizePhone(body.phone);
+    enforceRateLimit({
+      key: `wallet-lookup:phone:${normalizedPhone}`,
+      limit: 6,
+      windowMs: 5 * 60 * 1000,
+    });
     const [summary, settings] = await Promise.all([
       getWalletSummaryByPhone(body.phone),
       getStoreSettings(),

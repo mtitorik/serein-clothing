@@ -50,9 +50,23 @@ export async function ensureInventoryLevel(
       reservedQty: 0,
       lowStockThreshold,
     })
+    .onConflictDoNothing()
     .returning();
 
-  return created!;
+  if (created) return created;
+
+  const [refetched] = await dbOrTx
+    .select()
+    .from(inventoryLevels)
+    .where(
+      and(
+        eq(inventoryLevels.warehouseId, warehouseId),
+        eq(inventoryLevels.variantId, variantId)
+      )
+    )
+    .limit(1);
+
+  return refetched!;
 }
 
 /**

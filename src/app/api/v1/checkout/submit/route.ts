@@ -25,7 +25,14 @@ export async function POST(req: NextRequest) {
     requirePublishableApiKey(req);
     const ip = getClientIp(req);
     enforceRateLimit({ key: `checkout-submit:ip:${ip}`, limit: 20, windowMs: 10 * 60 * 1000 });
-    const body = submitCheckoutSchema.parse(await req.json());
+    const rawBody = await req.json();
+    const headerIdem = req.headers.get("idempotency-key")?.trim();
+    const body = submitCheckoutSchema.parse({
+      ...rawBody,
+      ...(headerIdem && !rawBody?.idempotencyKey
+        ? { idempotencyKey: headerIdem }
+        : {}),
+    });
     const customer = getOptionalCustomerFromRequest(req);
     const result = await submitCheckoutOrder(
       body,

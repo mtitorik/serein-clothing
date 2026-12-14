@@ -259,6 +259,8 @@ export interface ReserveCheckoutResponse {
 
 export interface SubmitCheckoutPayload {
   checkoutSessionId?: string;
+  idempotencyKey?: string;
+  couponCode?: string;
   customerName: string;
   customerPhone: string;
   shippingZoneId: string;

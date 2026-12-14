@@ -4,39 +4,49 @@ import {
   carts,
   inventoryLevels,
   orders,
+  products,
+  productVariants,
   stockReservations,
   wishlists,
 } from "@/db/schema";
 import { writeAuditLog } from "@/lib/audit";
+import { mutateWalletInTx } from "@/modules/wallet/wallet.service";
 
 /**
  * Releases expired X-minute checkout stock reservations, auto-cancels unpaid
- * `pending_delivery_fee` / `pending` orders, and purges stale 30-day guest
- * carts and wishlists.
+ * `pending_delivery_fee` / `pending` orders (refunding any wallet credit/coins),
+ * and purges stale 30-day guest carts and wishlists.
  */
 export async function runReservationExpiryAndCleanup() {
   const now = new Date();
   const staleGuestCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   return withTransaction(async (tx) => {
-    // 1. Find all expired active reservations
-    const expired = await tx
-      .select()
-      .from(stockReservations)
-      .where(
-        and(
-          eq(stockReservations.status, "active"),
-          lte(stockReservations.expiresAt, now)
-        )
-      );
+    // 1. Claim expired active reservations with FOR UPDATE SKIP LOCKED to prevent double-restock
+    const expiredResult = await tx.execute(
+      sql`SELECT id, variant_id, warehouse_id, order_id, quantity
+          FROM stock_reservations
+          WHERE status = 'active' AND expires_at <= ${now}
+          ORDER BY variant_id ASC
+          FOR UPDATE SKIP LOCKED`
+    );
+
+    const expired = expiredResult.rows as Array<{
+      id: string;
+      variant_id: string;
+      warehouse_id: string;
+      order_id: string | null;
+      quantity: number;
+    }>;
 
     const affectedOrderIds = new Set<string>();
 
     for (const res of expired) {
+      const qty = Number(res.quantity);
       const locked = await tx.execute(
         sql`SELECT id, available_qty, reserved_qty
             FROM inventory_levels
-            WHERE warehouse_id = ${res.warehouseId} AND variant_id = ${res.variantId}
+            WHERE warehouse_id = ${res.warehouse_id} AND variant_id = ${res.variant_id}
             FOR UPDATE`
       );
 
@@ -45,11 +55,26 @@ export async function runReservationExpiryAndCleanup() {
         | undefined;
 
       if (row) {
+        const [varInfo] = await tx
+          .select({
+            variantPreorder: productVariants.isPreorder,
+            productPreorder: products.isPreorder,
+          })
+          .from(productVariants)
+          .innerJoin(products, eq(productVariants.productId, products.id))
+          .where(eq(productVariants.id, res.variant_id))
+          .limit(1);
+        const isPreorder = Boolean(
+          varInfo?.variantPreorder || varInfo?.productPreorder
+        );
+
         await tx
           .update(inventoryLevels)
           .set({
-            availableQty: Number(row.available_qty) + res.quantity,
-            reservedQty: Math.max(0, Number(row.reserved_qty) - res.quantity),
+            availableQty: isPreorder
+              ? Number(row.available_qty)
+              : Number(row.available_qty) + qty,
+            reservedQty: Math.max(0, Number(row.reserved_qty) - qty),
             updatedAt: now,
           })
           .where(eq(inventoryLevels.id, row.id));
@@ -60,12 +85,12 @@ export async function runReservationExpiryAndCleanup() {
         .set({ status: "expired", updatedAt: now })
         .where(eq(stockReservations.id, res.id));
 
-      if (res.orderId) {
-        affectedOrderIds.add(res.orderId);
+      if (res.order_id) {
+        affectedOrderIds.add(res.order_id);
       }
     }
 
-    // 2. Cancel linked pending_delivery_fee / pending orders
+    // 2. Cancel linked pending_delivery_fee / pending orders & refund spent wallet credit/coins
     let cancelledOrdersCount = 0;
     if (affectedOrderIds.size > 0) {
       const orderIds = Array.from(affectedOrderIds);
@@ -85,6 +110,35 @@ export async function runReservationExpiryAndCleanup() {
           .set({ orderStatus: "cancelled", updatedAt: now })
           .where(eq(orders.id, ord.id));
 
+        const creditUsed = Number.parseFloat(ord.walletCreditUsed);
+        if (creditUsed > 0) {
+          await mutateWalletInTx(tx, {
+            phone: ord.customerPhone,
+            customerId: ord.customerId,
+            currencyType: "credit",
+            deltaAmount: creditUsed,
+            reasonType: "refund_credit",
+            referenceId: ord.id,
+            note: `Store credit refunded on expired unpaid order ${ord.orderNumber}`,
+            actorType: "system",
+            actorId: "cron",
+          });
+        }
+
+        if (ord.coinsRedeemed > 0) {
+          await mutateWalletInTx(tx, {
+            phone: ord.customerPhone,
+            customerId: ord.customerId,
+            currencyType: "coin",
+            deltaAmount: ord.coinsRedeemed,
+            reasonType: "refund_credit",
+            referenceId: ord.id,
+            note: `Loyalty coins refunded on expired unpaid order ${ord.orderNumber}`,
+            actorType: "system",
+            actorId: "cron",
+          });
+        }
+
         await writeAuditLog(tx, {
           actorType: "system",
           actorId: "cron",
@@ -92,7 +146,11 @@ export async function runReservationExpiryAndCleanup() {
           entityType: "order",
           entityId: ord.id,
           beforeJson: { orderStatus: ord.orderStatus },
-          afterJson: { orderStatus: "cancelled" },
+          afterJson: {
+            orderStatus: "cancelled",
+            refundedCredit: creditUsed,
+            refundedCoins: ord.coinsRedeemed,
+          },
         });
         cancelledOrdersCount++;
       }

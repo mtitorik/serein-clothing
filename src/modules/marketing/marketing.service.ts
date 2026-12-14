@@ -392,6 +392,23 @@ export async function createCoupon(
   input: z.infer<typeof couponCreateSchema>,
   ctx: MarketingAuditCtx
 ) {
+  if (
+    input.discountType === "percentage" &&
+    Number.parseFloat(input.discountValue) > 100
+  ) {
+    throw new AppError(
+      "Percentage discount cannot exceed 100%",
+      400,
+      "INVALID_DISCOUNT_VALUE"
+    );
+  }
+  if (input.startsAt && input.endsAt && input.endsAt <= input.startsAt) {
+    throw new AppError(
+      "Coupon end date must be after start date",
+      400,
+      "INVALID_DATE_RANGE"
+    );
+  }
   try {
     return await withTransaction(async (tx) => {
       const [created] = await tx

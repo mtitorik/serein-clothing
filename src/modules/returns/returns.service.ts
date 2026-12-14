@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, withTransaction } from "@/db";
 import {
@@ -181,12 +181,45 @@ export async function createReturnRequest(
       }
     }
 
+    // Lock order row to serialize concurrent return requests for the same order
+    await tx.execute(
+      sql`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`
+    );
+
     const orderItemRows = await tx
       .select()
       .from(orderItems)
       .where(eq(orderItems.orderId, order.id));
     const itemById = new Map(orderItemRows.map((row) => [row.id, row]));
 
+    // Sum quantities already requested across existing non-rejected return requests
+    const existingReturns = await tx
+      .select({
+        orderItemId: returnItems.orderItemId,
+        quantity: returnItems.quantity,
+      })
+      .from(returnItems)
+      .innerJoin(
+        returnRequests,
+        eq(returnItems.returnRequestId, returnRequests.id)
+      )
+      .where(
+        and(
+          eq(returnRequests.orderId, order.id),
+          ne(returnRequests.status, "rejected")
+        )
+      );
+
+    const alreadyRequestedByItem = new Map<string, number>();
+    for (const er of existingReturns) {
+      alreadyRequestedByItem.set(
+        er.orderItemId,
+        (alreadyRequestedByItem.get(er.orderItemId) ?? 0) + er.quantity
+      );
+    }
+
+    // Also track cumulative quantities within this payload (prevents duplicate orderItemId rows)
+    const payloadQtyByItem = new Map<string, number>();
     for (const reqItem of input.items) {
       const matched = itemById.get(reqItem.orderItemId);
       if (!matched) {
@@ -196,9 +229,17 @@ export async function createReturnRequest(
           "INVALID_ORDER_ITEM"
         );
       }
-      if (reqItem.quantity > matched.quantity) {
+      const nextPayloadQty =
+        (payloadQtyByItem.get(reqItem.orderItemId) ?? 0) + reqItem.quantity;
+      payloadQtyByItem.set(reqItem.orderItemId, nextPayloadQty);
+
+      const priorQty = alreadyRequestedByItem.get(reqItem.orderItemId) ?? 0;
+      const remainingQty = Math.max(0, matched.quantity - priorQty);
+      if (nextPayloadQty > remainingQty) {
         throw new AppError(
-          `Return quantity (${reqItem.quantity}) exceeds ordered quantity (${matched.quantity})`,
+          remainingQty === 0
+            ? "A return or exchange request already exists for this item"
+            : `Return quantity (${nextPayloadQty}) exceeds remaining returnable quantity (${remainingQty})`,
           400,
           "INVALID_RETURN_QUANTITY"
         );
@@ -273,6 +314,11 @@ export async function resolveReturnRequest(
   const settings = await getStoreSettings();
 
   return withTransaction(async (tx) => {
+    // Lock return_request row FOR UPDATE to prevent concurrent double-resolution
+    await tx.execute(
+      sql`SELECT id FROM return_requests WHERE id = ${returnRequestId} FOR UPDATE`
+    );
+
     const [req] = await tx
       .select()
       .from(returnRequests)
@@ -304,6 +350,14 @@ export async function resolveReturnRequest(
         .where(eq(returnRequests.id, req.id))
         .returning();
 
+      // If order was waiting for warehouse inspection for this return, revert to delivered
+      if (order.orderStatus === "pending_restock_inspection" && order.deliveredAt) {
+        await tx
+          .update(orders)
+          .set({ orderStatus: "delivered", updatedAt: new Date() })
+          .where(eq(orders.id, order.id));
+      }
+
       await writeAuditLog(tx, {
         actorType: "staff",
         actorId: ctx.staffUserId,
@@ -317,23 +371,33 @@ export async function resolveReturnRequest(
       return { returnRequest: rejected! };
     }
 
-    // Apply any per-item restock overrides
+    // Apply any per-item restock overrides (strictly scoped to this returnRequestId)
     if (input.restockOverrides) {
       for (const ov of input.restockOverrides) {
         await tx
           .update(returnItems)
           .set({ restockItem: ov.restockItem })
-          .where(eq(returnItems.id, ov.returnItemId));
+          .where(
+            and(
+              eq(returnItems.id, ov.returnItemId),
+              eq(returnItems.returnRequestId, req.id)
+            )
+          );
       }
     }
 
-    // Apply any per-item exchange variant overrides
+    // Apply any per-item exchange variant overrides (strictly scoped to this returnRequestId)
     if (input.exchangeOverrides) {
       for (const ov of input.exchangeOverrides) {
         await tx
           .update(returnItems)
           .set({ exchangeVariantId: ov.exchangeVariantId })
-          .where(eq(returnItems.id, ov.returnItemId));
+          .where(
+            and(
+              eq(returnItems.id, ov.returnItemId),
+              eq(returnItems.returnRequestId, req.id)
+            )
+          );
       }
     }
 
@@ -462,7 +526,9 @@ export async function resolveReturnRequest(
             | { id: string; available_qty: number }
             | undefined;
           const avail = row ? Number(row.available_qty) : 0;
-          if (!nv.variant.isPreorder && avail < ri.quantity) {
+          const isExchangePreorder =
+            nv.variant.isPreorder || nv.product.isPreorder;
+          if (!isExchangePreorder && avail < ri.quantity) {
             throw new AppError(
               `Insufficient stock for exchange SKU ${nv.variant.sku}`,
               409,
@@ -576,9 +642,37 @@ export async function resolveReturnRequest(
         }
       }
 
+      const priorCompletedRefunds = await tx
+        .select({ refundAmount: returnRequests.refundAmount })
+        .from(returnRequests)
+        .where(
+          and(
+            eq(returnRequests.orderId, order.id),
+            eq(returnRequests.status, "completed"),
+            ne(returnRequests.id, req.id)
+          )
+        );
+      const priorRefundedTotal = priorCompletedRefunds.reduce(
+        (sum, r) => sum + Number.parseFloat(r.refundAmount ?? "0"),
+        0
+      );
       const orderTotal = Number.parseFloat(order.totalAmount);
+      const remainingRefundable = Math.max(
+        0,
+        Math.round((orderTotal - priorRefundedTotal) * 100) / 100
+      );
+      if (input.refundAmount > remainingRefundable + 0.01) {
+        throw new AppError(
+          `Refund amount (${input.refundAmount}) exceeds remaining refundable order balance (${remainingRefundable})`,
+          400,
+          "REFUND_EXCEEDS_ORDER_TOTAL"
+        );
+      }
+
       const nextPayStatus =
-        input.refundAmount >= orderTotal ? "refunded" : "partially_refunded";
+        priorRefundedTotal + input.refundAmount >= orderTotal
+          ? "refunded"
+          : "partially_refunded";
 
       await tx
         .update(orders)
@@ -603,6 +697,15 @@ export async function resolveReturnRequest(
         },
         ipAddress: ctx.ipAddress ?? null,
       });
+    } else if (req.requestType === "return") {
+      // Ensure zero-refund return completions still transition order out of inspection
+      await tx
+        .update(orders)
+        .set({
+          orderStatus: "returned",
+          updatedAt: new Date(),
+        })
+        .where(eq(orders.id, order.id));
     }
 
     const [updatedReq] = await tx

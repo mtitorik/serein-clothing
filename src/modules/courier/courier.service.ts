@@ -1,5 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm";
-import { withTransaction } from "@/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { db, withTransaction } from "@/db";
 import {
   courierShipments,
   orderItems,
@@ -8,14 +8,16 @@ import {
 } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
+import { toNumericString } from "@/lib/utils";
 import { getStoreSettings } from "@/modules/cms/cms.service";
 import { mutateWalletInTx } from "@/modules/wallet/wallet.service";
 import { getCourierAdapter } from "./courier.adapter";
 
 /**
  * 1-Click single or bulk courier booking.
- * Sends order shipping details + COD amount to modular courier adapter,
- * stores tracking_code in courier_shipments, and moves order to `shipped`.
+ * Sends order shipping details + net COD amount (excluding prepaid delivery fee)
+ * to the modular courier adapter OUTSIDE the DB transaction, then persists
+ * tracking_code in courier_shipments and moves order to `shipped`.
  */
 export async function bookOrdersToCourier(
   input: { orderIds: string[]; courierProvider: string },
@@ -23,42 +25,76 @@ export async function bookOrdersToCourier(
 ) {
   const adapter = getCourierAdapter(input.courierProvider);
 
+  const targetOrders = await db
+    .select()
+    .from(orders)
+    .where(inArray(orders.id, input.orderIds));
+
+  if (targetOrders.length === 0) {
+    throw new AppError("No matching orders found", 404, "ORDERS_NOT_FOUND");
+  }
+
+  const eligibleOrders = targetOrders.filter((o) =>
+    ["confirmed", "packed", "pending"].includes(o.orderStatus)
+  );
+  if (eligibleOrders.length === 0) {
+    return { bookedCount: 0, shipments: [] };
+  }
+
+  const eligibleIds = eligibleOrders.map((o) => o.id);
+  const [allItems, prepaidEvents] = await Promise.all([
+    db.select().from(orderItems).where(inArray(orderItems.orderId, eligibleIds)),
+    db
+      .select({ payloadJson: webhookEvents.payloadJson })
+      .from(webhookEvents)
+      .where(eq(webhookEvents.eventType, "delivery_fee_paid")),
+  ]);
+
+  const prepaidOrderNumbers = new Set(
+    prepaidEvents
+      .map((e) => (e.payloadJson as { orderNumber?: string } | null)?.orderNumber)
+      .filter((n): n is string => Boolean(n))
+  );
+
+  // Execute external courier API calls outside any DB transaction
+  const preparedBookings: Array<{
+    order: typeof orders.$inferSelect;
+    codAmount: string;
+    booking: Awaited<ReturnType<typeof adapter.bookShipment>>;
+  }> = [];
+
+  for (const order of eligibleOrders) {
+    const items = allItems.filter((i) => i.orderId === order.id);
+    const totalNum = Number.parseFloat(order.totalAmount);
+    const shippingNum = Number.parseFloat(order.shippingFee);
+    const isDeliveryPrepaid = prepaidOrderNumbers.has(order.orderNumber);
+
+    const codNum =
+      order.paymentStatus === "paid"
+        ? 0
+        : isDeliveryPrepaid
+          ? Math.max(0, Math.round((totalNum - shippingNum) * 100) / 100)
+          : totalNum;
+    const codAmount = toNumericString(codNum);
+
+    const booking = await adapter.bookShipment({
+      orderNumber: order.orderNumber,
+      recipientName: order.shippingAddressJson.recipientName,
+      recipientPhone: order.shippingAddressJson.phone,
+      addressLine: order.shippingAddressJson.addressLine,
+      codAmount,
+      itemSummary: items
+        .map((i) => `${i.productTitleSnapshot} x${i.quantity}`)
+        .join(", "),
+    });
+
+    preparedBookings.push({ order, codAmount, booking });
+  }
+
   return withTransaction(async (tx) => {
-    const targetOrders = await tx
-      .select()
-      .from(orders)
-      .where(inArray(orders.id, input.orderIds));
-
-    if (targetOrders.length === 0) {
-      throw new AppError("No matching orders found", 404, "ORDERS_NOT_FOUND");
-    }
-
     const bookedShipments = [];
 
-    for (const order of targetOrders) {
-      if (!["confirmed", "packed", "pending"].includes(order.orderStatus)) {
-        continue;
-      }
-
-      const items = await tx
-        .select()
-        .from(orderItems)
-        .where(eq(orderItems.orderId, order.id));
-
-      const codAmount =
-        order.paymentStatus === "paid" ? "0.00" : order.totalAmount;
-
-      const booking = await adapter.bookShipment({
-        orderNumber: order.orderNumber,
-        recipientName: order.shippingAddressJson.recipientName,
-        recipientPhone: order.shippingAddressJson.phone,
-        addressLine: order.shippingAddressJson.addressLine,
-        codAmount,
-        itemSummary: items
-          .map((i) => `${i.productTitleSnapshot} x${i.quantity}`)
-          .join(", "),
-      });
-
+    for (const { order, codAmount, booking } of preparedBookings) {
       const [shipment] = await tx
         .insert(courierShipments)
         .values({
@@ -160,6 +196,10 @@ export async function handleCourierWebhook(input: {
       );
     }
 
+    await tx.execute(
+      sql`SELECT id FROM orders WHERE id = ${shipment.orderId} FOR UPDATE`
+    );
+
     const [order] = await tx
       .select()
       .from(orders)
@@ -184,30 +224,35 @@ export async function handleCourierWebhook(input: {
     let deliveredAt = order.deliveredAt;
     let coinsAwarded = 0;
 
-    if (input.status === "delivered") {
+    const isTerminal = ["cancelled", "returned", "exchanged"].includes(
+      order.orderStatus
+    );
+
+    if (!isTerminal && input.status === "delivered") {
       nextOrderStatus = "delivered";
       nextPaymentStatus = "paid";
-      deliveredAt = new Date();
+      if (!order.deliveredAt) {
+        deliveredAt = new Date();
+        const subtotalNum = Number.parseFloat(order.subtotalAmount);
+        const rate = Number.parseFloat(settings.coinsPerCurrencyUnit);
+        coinsAwarded = Math.floor(subtotalNum * rate);
 
-      const subtotalNum = Number.parseFloat(order.subtotalAmount);
-      const rate = Number.parseFloat(settings.coinsPerCurrencyUnit);
-      coinsAwarded = Math.floor(subtotalNum * rate);
-
-      if (coinsAwarded > 0) {
-        await mutateWalletInTx(tx, {
-          phone: order.customerPhone,
-          customerId: order.customerId,
-          currencyType: "coin",
-          deltaAmount: coinsAwarded,
-          reasonType: "order_reward",
-          referenceId: order.id,
-          note: `Delivery reward for ${order.orderNumber}`,
-          actorType: "webhook",
-          actorId: input.provider,
-          ipAddress: input.ipAddress ?? null,
-        });
+        if (coinsAwarded > 0) {
+          await mutateWalletInTx(tx, {
+            phone: order.customerPhone,
+            customerId: order.customerId,
+            currencyType: "coin",
+            deltaAmount: coinsAwarded,
+            reasonType: "order_reward",
+            referenceId: order.id,
+            note: `Delivery reward for ${order.orderNumber}`,
+            actorType: "webhook",
+            actorId: input.provider,
+            ipAddress: input.ipAddress ?? null,
+          });
+        }
       }
-    } else if (input.status === "returned" || input.status === "rto") {
+    } else if (!isTerminal && (input.status === "returned" || input.status === "rto")) {
       // Spec Section 3.2: Never auto-restock on RTO; require manual staff inspection!
       nextOrderStatus = "pending_restock_inspection";
     }

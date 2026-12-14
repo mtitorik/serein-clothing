@@ -40,6 +40,7 @@ function OrderTrackContent() {
     "bkash" | "nagad" | "card" | "sslcommerz"
   >("bkash");
   const [paying, setPaying] = React.useState(false);
+  const [cancelling, setCancelling] = React.useState(false);
   const [returnModalOpen, setReturnModalOpen] = React.useState(false);
 
   const performLookup = React.useCallback(
@@ -269,13 +270,50 @@ function OrderTrackContent() {
               ))}
               <button
                 type="button"
-                disabled={paying}
+                disabled={paying || cancelling}
                 onClick={handleCompletePayment}
                 className="rounded-full bg-[var(--serein-terracotta)] px-5 py-2 text-xs font-semibold tracking-wider text-white uppercase transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {paying
                   ? "Processing..."
                   : `Pay ${currencySymbol}${dueNow.toLocaleString()} Now`}
+              </button>
+              <button
+                type="button"
+                disabled={paying || cancelling}
+                onClick={async () => {
+                  if (!receipt) return;
+                  if (
+                    !window.confirm(
+                      `Cancel order ${receipt.orderNumber}? Any used wallet credit or coins will be refunded.`
+                    )
+                  ) {
+                    return;
+                  }
+                  setCancelling(true);
+                  setError(null);
+                  try {
+                    await apiClient.cancelOrder({
+                      orderNumber: receipt.orderNumber,
+                      phone: receipt.customerPhone,
+                    });
+                    await performLookup(
+                      receipt.orderNumber,
+                      receipt.customerPhone
+                    );
+                  } catch (err) {
+                    setError(
+                      err instanceof Error
+                        ? err.message
+                        : "Could not cancel order."
+                    );
+                  } finally {
+                    setCancelling(false);
+                  }
+                }}
+                className="rounded-full border border-[var(--serein-border)] px-4 py-2 text-xs font-medium text-[var(--serein-muted)] transition-colors hover:border-red-400 hover:text-red-700 disabled:opacity-50"
+              >
+                {cancelling ? "Cancelling..." : "Cancel Order"}
               </button>
             </div>
           </div>

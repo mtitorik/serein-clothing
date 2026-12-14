@@ -14,6 +14,7 @@ import {
   productVariants,
   returnRequests,
   shippingZones,
+  stockReservations,
 } from "@/db/schema";
 import { AppError } from "@/lib/api-response";
 import { writeAuditLog } from "@/lib/audit";
@@ -283,6 +284,151 @@ export async function awardDeliveredOrderCoinsInTx(
   return coinsToAward;
 }
 
+const ALLOWED_ORDER_TRANSITIONS: Record<string, string[]> = {
+  pending_delivery_fee: ["pending", "confirmed", "cancelled"],
+  pending: ["confirmed", "packed", "cancelled"],
+  confirmed: ["packed", "shipped", "delivered", "cancelled"],
+  packed: ["shipped", "delivered", "cancelled"],
+  shipped: ["delivered", "pending_restock_inspection", "cancelled"],
+  delivered: ["pending_restock_inspection", "returned", "exchanged"],
+  pending_restock_inspection: ["returned", "exchanged", "cancelled"],
+  returned: [],
+  exchanged: [],
+  cancelled: [],
+};
+
+/**
+ * Restores stock (for unshipped non-preorder items), releases active reservations,
+ * and refunds any wallet credit & loyalty coins spent on a cancelled order.
+ */
+export async function restoreCancelledOrderResourcesInTx(
+  tx: Parameters<Parameters<typeof withTransaction>[0]>[0],
+  order: typeof orders.$inferSelect,
+  ctx: { actorType: "staff" | "customer" | "system"; actorId?: string | null; ipAddress?: string | null; reasonNote?: string }
+) {
+  const defaultWh = await getDefaultWarehouse(tx);
+
+  // 1. Release any active stock reservations tied to this order
+  const activeReservations = await tx
+    .select()
+    .from(stockReservations)
+    .where(
+      and(
+        eq(stockReservations.orderId, order.id),
+        eq(stockReservations.status, "active")
+      )
+    );
+
+  const reservedByVariant = new Map<string, number>();
+  for (const res of activeReservations) {
+    reservedByVariant.set(
+      res.variantId,
+      (reservedByVariant.get(res.variantId) ?? 0) + res.quantity
+    );
+    await tx
+      .update(stockReservations)
+      .set({ status: "released" })
+      .where(eq(stockReservations.id, res.id));
+  }
+
+  // 2. Restore inventory_levels for unshipped orders (skip shipped/delivered — those require physical RTO inspection)
+  const unshippedStatuses = new Set([
+    "pending_delivery_fee",
+    "pending",
+    "confirmed",
+    "packed",
+  ]);
+  if (unshippedStatuses.has(order.orderStatus)) {
+    const items = await tx
+      .select({
+        variantId: orderItems.variantId,
+        quantity: orderItems.quantity,
+        variantPreorder: productVariants.isPreorder,
+        productPreorder: products.isPreorder,
+      })
+      .from(orderItems)
+      .leftJoin(productVariants, eq(orderItems.variantId, productVariants.id))
+      .leftJoin(products, eq(productVariants.productId, products.id))
+      .where(eq(orderItems.orderId, order.id));
+
+    const restoreByVariant = new Map<string, number>();
+    for (const item of items) {
+      // Do not inflate stock for preorder-only items
+      if (item.variantPreorder || item.productPreorder) continue;
+      restoreByVariant.set(
+        item.variantId,
+        (restoreByVariant.get(item.variantId) ?? 0) + item.quantity
+      );
+    }
+
+    const allVariantIds = Array.from(
+      new Set([...restoreByVariant.keys(), ...reservedByVariant.keys()])
+    ).sort();
+
+    for (const variantId of allVariantIds) {
+      await ensureInventoryLevel(tx, defaultWh.id, variantId, 0);
+      const locked = await tx.execute(
+        sql`SELECT id, available_qty, reserved_qty FROM inventory_levels
+            WHERE warehouse_id = ${defaultWh.id} AND variant_id = ${variantId}
+            FOR UPDATE`
+      );
+      const row = locked.rows[0] as
+        | { id: string; available_qty: number; reserved_qty: number }
+        | undefined;
+      if (!row) continue;
+
+      const addAvail = restoreByVariant.get(variantId) ?? 0;
+      const subRes = reservedByVariant.get(variantId) ?? 0;
+
+      await tx
+        .update(inventoryLevels)
+        .set({
+          availableQty: Number(row.available_qty) + addAvail,
+          reservedQty: Math.max(0, Number(row.reserved_qty) - subRes),
+          updatedAt: new Date(),
+        })
+        .where(eq(inventoryLevels.id, row.id));
+    }
+  }
+
+  // 3. Refund any wallet store credit used on this order
+  const creditUsed = Number.parseFloat(order.walletCreditUsed);
+  if (creditUsed > 0) {
+    await mutateWalletInTx(tx, {
+      phone: order.customerPhone,
+      customerId: order.customerId,
+      currencyType: "credit",
+      deltaAmount: creditUsed,
+      reasonType: "refund_credit",
+      referenceId: order.id,
+      note:
+        ctx.reasonNote ??
+        `Store credit refunded on cancellation of ${order.orderNumber}`,
+      actorType: ctx.actorType,
+      actorId: ctx.actorId ?? null,
+      ipAddress: ctx.ipAddress ?? null,
+    });
+  }
+
+  // 4. Refund any loyalty coins redeemed on this order
+  if (order.coinsRedeemed > 0) {
+    await mutateWalletInTx(tx, {
+      phone: order.customerPhone,
+      customerId: order.customerId,
+      currencyType: "coin",
+      deltaAmount: order.coinsRedeemed,
+      reasonType: "refund_credit",
+      referenceId: order.id,
+      note:
+        ctx.reasonNote ??
+        `Loyalty coins refunded on cancellation of ${order.orderNumber}`,
+      actorType: ctx.actorType,
+      actorId: ctx.actorId ?? null,
+      ipAddress: ctx.ipAddress ?? null,
+    });
+  }
+}
+
 export async function updateAdminOrder(
   orderId: string,
   input: {
@@ -308,12 +454,38 @@ export async function updateAdminOrder(
   ctx: { staffUserId: string; ipAddress?: string }
 ) {
   const updated = await withTransaction(async (tx) => {
+    const locked = await tx.execute(
+      sql`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`
+    );
+    if (locked.rows.length === 0) {
+      throw new AppError("Order not found", 404, "ORDER_NOT_FOUND");
+    }
+
     const [before] = await tx
       .select()
       .from(orders)
       .where(eq(orders.id, orderId))
       .limit(1);
     if (!before) throw new AppError("Order not found", 404, "ORDER_NOT_FOUND");
+
+    if (input.orderStatus && input.orderStatus !== before.orderStatus) {
+      const allowed = ALLOWED_ORDER_TRANSITIONS[before.orderStatus] ?? [];
+      if (!allowed.includes(input.orderStatus)) {
+        throw new AppError(
+          `Invalid status transition from '${before.orderStatus}' to '${input.orderStatus}'`,
+          400,
+          "INVALID_ORDER_STATUS_TRANSITION"
+        );
+      }
+    }
+
+    if (input.orderStatus === "cancelled" && before.orderStatus !== "cancelled") {
+      await restoreCancelledOrderResourcesInTx(tx, before, {
+        actorType: "staff",
+        actorId: ctx.staffUserId,
+        ipAddress: ctx.ipAddress ?? null,
+      });
+    }
 
     const deliveredAt =
       input.orderStatus === "delivered" && !before.deliveredAt
@@ -361,6 +533,86 @@ export async function updateAdminOrder(
   });
   invalidateOrderCaches();
   return updated;
+}
+
+/**
+ * Allows a customer to self-cancel an unconfirmed / unpaid order
+ * (`pending` or `pending_delivery_fee`) matching `orderNumber` + `phone`.
+ */
+export async function cancelCustomerOrder(
+  input: { orderNumber: string; phone: string },
+  ipAddress?: string
+) {
+  const normalizedPhone = normalizePhone(input.phone);
+  const normalizedOrderNum = input.orderNumber.trim().toUpperCase();
+
+  const updated = await withTransaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM orders WHERE order_number = ${normalizedOrderNum} FOR UPDATE`
+    );
+
+    const [order] = await tx
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.orderNumber, normalizedOrderNum),
+          eq(orders.customerPhone, normalizedPhone)
+        )
+      )
+      .limit(1);
+
+    if (!order) {
+      throw new AppError("Order not found", 404, "ORDER_NOT_FOUND");
+    }
+
+    if (
+      order.orderStatus !== "pending" &&
+      order.orderStatus !== "pending_delivery_fee"
+    ) {
+      throw new AppError(
+        `Orders in '${order.orderStatus}' status can no longer be self-cancelled. Please contact support.`,
+        400,
+        "ORDER_CANNOT_BE_CANCELLED"
+      );
+    }
+
+    await restoreCancelledOrderResourcesInTx(tx, order, {
+      actorType: "customer",
+      actorId: order.customerId ?? normalizedPhone,
+      ipAddress: ipAddress ?? null,
+      reasonNote: `Refunded on customer cancellation of ${order.orderNumber}`,
+    });
+
+    const [after] = await tx
+      .update(orders)
+      .set({
+        orderStatus: "cancelled",
+        reservationExpiresAt: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+
+    await writeAuditLog(tx, {
+      actorType: "customer",
+      actorId: order.customerId ?? normalizedPhone,
+      action: "ORDER_CANCELLED_BY_CUSTOMER",
+      entityType: "order",
+      entityId: order.id,
+      beforeJson: { orderStatus: order.orderStatus },
+      afterJson: { orderStatus: "cancelled" },
+      ipAddress: ipAddress ?? null,
+    });
+
+    return after!;
+  });
+
+  invalidateOrderCaches();
+  return {
+    orderNumber: updated.orderNumber,
+    orderStatus: updated.orderStatus,
+  };
 }
 
 /**
@@ -766,13 +1018,49 @@ export async function createAdminManualOrder(
 
     if (input.couponCode?.trim()) {
       const normalizedCode = input.couponCode.trim().toUpperCase();
+      const [coupon] = await tx
+        .select()
+        .from(coupons)
+        .where(eq(coupons.code, normalizedCode))
+        .limit(1);
+      if (!coupon || !coupon.isActive) {
+        throw new AppError(
+          `Coupon '${normalizedCode}' is invalid or inactive`,
+          400,
+          "INVALID_COUPON"
+        );
+      }
+      const now = new Date();
+      if (coupon.startsAt && now < coupon.startsAt) {
+        throw new AppError("Coupon is not active yet", 400, "COUPON_NOT_STARTED");
+      }
+      if (coupon.endsAt && now > coupon.endsAt) {
+        throw new AppError("Coupon has expired", 400, "COUPON_EXPIRED");
+      }
+      if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) {
+        throw new AppError(
+          "Coupon usage limit reached",
+          400,
+          "COUPON_USAGE_LIMIT_REACHED"
+        );
+      }
+      if (
+        coupon.minOrderAmount &&
+        subtotal < Number.parseFloat(coupon.minOrderAmount)
+      ) {
+        throw new AppError(
+          `Minimum order amount for coupon '${normalizedCode}' is ${coupon.minOrderAmount}`,
+          400,
+          "COUPON_MIN_ORDER_NOT_MET"
+        );
+      }
       await tx
         .update(coupons)
         .set({
           usedCount: sql`${coupons.usedCount} + 1`,
           updatedAt: new Date(),
         })
-        .where(eq(coupons.code, normalizedCode));
+        .where(eq(coupons.id, coupon.id));
     }
 
     await tx.insert(orderItems).values(
