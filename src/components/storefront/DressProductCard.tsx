@@ -283,7 +283,7 @@ export function DressProductCard({
 
         {/* Interactive Color Swatches */}
         {uniqueColors.length > 0 ? (
-          <div className="mt-0.5 flex items-center gap-1.5">
+          <div className="-ml-1 mt-0.5 flex flex-wrap items-center gap-0.5">
             {uniqueColors.map(([colorName, variant]) => {
               const isSelected = activeColor === colorName;
               return (
@@ -293,13 +293,17 @@ export function DressProductCard({
                   title={colorName}
                   aria-label={`Select color ${colorName}`}
                   onClick={() => setSelectedVariantId(variant.id)}
-                  className={`h-4 w-4 rounded-full border transition-transform ${
-                    isSelected
-                      ? "scale-110 border-[var(--serein-terracotta)] ring-1 ring-[var(--serein-terracotta)] ring-offset-2 ring-offset-[var(--serein-bg)]"
-                      : "border-[var(--serein-border)] hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: resolveSwatchColor(colorName) }}
-                />
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full"
+                >
+                  <span
+                    className={`h-4 w-4 rounded-full border transition-transform ${
+                      isSelected
+                        ? "scale-110 border-[var(--serein-terracotta)] ring-1 ring-[var(--serein-terracotta)] ring-offset-2 ring-offset-[var(--serein-bg)]"
+                        : "border-[var(--serein-border)] hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: resolveSwatchColor(colorName) }}
+                  />
+                </button>
               );
             })}
           </div>

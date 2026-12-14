@@ -8,7 +8,7 @@ export const Input = React.forwardRef<
   <input
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1.5 text-sm text-foreground shadow-2xs transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-10 sm:h-9 w-full rounded-xl border border-input bg-card px-3 py-1.5 text-base sm:text-sm text-foreground shadow-2xs transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -23,7 +23,7 @@ export const Textarea = React.forwardRef<
   <textarea
     ref={ref}
     className={cn(
-      "flex min-h-[88px] w-full rounded-xl border border-input bg-card px-3 py-2 text-sm text-foreground shadow-2xs transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
+      "flex min-h-[88px] w-full rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm text-foreground shadow-2xs transition placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -38,7 +38,7 @@ export const Select = React.forwardRef<
   <select
     ref={ref}
     className={cn(
-      "flex h-9 w-full rounded-xl border border-input bg-card px-3 py-1.5 text-sm text-foreground shadow-2xs transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
+      "flex h-10 sm:h-9 w-full rounded-xl border border-input bg-card px-3 py-1.5 text-base sm:text-sm text-foreground shadow-2xs transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
       className
     )}
     {...props}
@@ -65,7 +65,7 @@ export const FloatingInput = React.forwardRef<
         id={inputId}
         placeholder=" "
         className={cn(
-          "peer flex h-10 w-full rounded-xl border border-input bg-card px-3 pt-3.5 pb-1 text-sm text-foreground shadow-2xs transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
+          "peer flex h-11 sm:h-10 w-full rounded-xl border border-input bg-card px-3 pt-3.5 pb-1 text-base sm:text-sm text-foreground shadow-2xs transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/15 disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         {...props}

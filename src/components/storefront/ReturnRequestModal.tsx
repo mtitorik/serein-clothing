@@ -230,7 +230,7 @@ export function ReturnRequestModal({
         className="fixed inset-0 bg-black/45 backdrop-blur-xs"
         onClick={onClose}
       />
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--serein-border)] bg-[var(--serein-surface)] shadow-2xl">
+      <div className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--serein-border)] bg-[var(--serein-surface)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-6 py-4">
           <div className="flex items-center gap-2">
             <CornerUpLeft className="h-4 w-4 text-[var(--serein-terracotta)]" />
@@ -299,10 +299,13 @@ export function ReturnRequestModal({
                 <form onSubmit={handleSendOtp} className="space-y-3">
                   <input
                     required
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     value={otpPhone}
                     onChange={(e) => setOtpPhone(e.target.value)}
                     placeholder="Order phone number"
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-sm outline-none"
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-base outline-none sm:text-sm"
                   />
                   <button
                     type="submit"
@@ -316,10 +319,12 @@ export function ReturnRequestModal({
                 <form onSubmit={handleVerifyOtp} className="space-y-3">
                   <input
                     required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder="Enter OTP code"
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-sm outline-none"
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-base outline-none sm:text-sm"
                   />
                   <button
                     type="submit"
@@ -338,7 +343,7 @@ export function ReturnRequestModal({
                 <p className="mb-2 text-[11px] font-semibold tracking-wider text-[var(--serein-muted)] uppercase">
                   1. Resolution Type
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {(
                     [
                       { id: "return", label: "Return (Refund / Credit)" },

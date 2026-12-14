@@ -24,8 +24,8 @@ export function BagDrawer() {
         className="fixed inset-0 bg-black/35 backdrop-blur-xs"
         onClick={() => setBagOpen(false)}
       />
-      <aside className="serein-frosted relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-6 py-4">
+      <aside className="serein-frosted relative z-10 flex h-[100dvh] w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-5 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-4 w-4 text-[var(--serein-ink)]" />
             <h2 className="serein-display text-xl font-medium">
@@ -36,7 +36,7 @@ export function BagDrawer() {
             type="button"
             onClick={() => setBagOpen(false)}
             aria-label="Close bag"
-            className="rounded-full p-1.5 text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -101,9 +101,9 @@ export function BagDrawer() {
                             disabled={busy}
                             onClick={() => updateBagQty(item.variantId, 0)}
                             aria-label="Remove item"
-                            className="text-[var(--serein-muted)] hover:text-[var(--serein-ink)]"
+                            className="-mr-1.5 -mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--serein-muted)] hover:bg-[var(--serein-card)] hover:text-[var(--serein-ink)]"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                         {optionLabel ? (
@@ -122,11 +122,11 @@ export function BagDrawer() {
                               updateBagQty(item.variantId, item.quantity - 1)
                             }
                             aria-label="Decrease quantity"
-                            className="px-2.5 py-1 text-[var(--serein-ink)] disabled:opacity-40"
+                            className="px-3 py-2 text-[var(--serein-ink)] disabled:opacity-40"
                           >
-                            <Minus className="h-3 w-3" />
+                            <Minus className="h-3.5 w-3.5" />
                           </button>
-                          <span className="serein-tabular px-2 text-xs font-medium">
+                          <span className="serein-tabular px-2.5 text-xs font-medium">
                             {item.quantity}
                           </span>
                           <button
@@ -140,9 +140,9 @@ export function BagDrawer() {
                               updateBagQty(item.variantId, item.quantity + 1)
                             }
                             aria-label="Increase quantity"
-                            className="px-2.5 py-1 text-[var(--serein-ink)] disabled:opacity-40"
+                            className="px-3 py-2 text-[var(--serein-ink)] disabled:opacity-40"
                           >
-                            <Plus className="h-3 w-3" />
+                            <Plus className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
@@ -171,7 +171,7 @@ export function BagDrawer() {
         </div>
 
         {cart.items.length > 0 ? (
-          <div className="border-t border-[var(--serein-border)] bg-[var(--serein-surface)]/80 p-6">
+          <div className="border-t border-[var(--serein-border)] bg-[var(--serein-surface)]/80 px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
             <div className="flex items-center justify-between text-sm">
               <span className="text-[var(--serein-muted)]">Subtotal</span>
               <span className="serein-tabular text-base font-semibold text-[var(--serein-ink)]">

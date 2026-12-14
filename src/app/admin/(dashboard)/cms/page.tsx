@@ -273,16 +273,23 @@ export default function AdminCmsPage() {
                 menus.map((m) => (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between rounded-xl border border-border bg-secondary/40 px-3 py-2 text-sm"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-secondary/40 px-3 py-2 text-sm"
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Badge variant="secondary">{m.location}</Badge>
-                      <span className="font-medium text-foreground">{m.label}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{m.urlOrPath}</span>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <Badge variant="secondary" className="shrink-0">
+                        {m.location}
+                      </Badge>
+                      <span className="truncate font-medium text-foreground">
+                        {m.label}
+                      </span>
+                      <span className="max-w-full truncate font-mono text-xs text-muted-foreground">
+                        {m.urlOrPath}
+                      </span>
                     </div>
                     <Button
                       size="icon"
                       variant="ghost"
+                      className="shrink-0"
                       onClick={() =>
                         void runAction(async () => {
                           await adminFetch(`/api/admin/cms/menus/${m.id}`, {

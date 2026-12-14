@@ -463,7 +463,7 @@ export default function AdminSettingsPage() {
                   setPairForm({ ...pairForm, locationName: e.target.value })
                 }
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <FloatingInput
                   required
                   type="number"
@@ -487,7 +487,7 @@ export default function AdminSettingsPage() {
                   }
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <FloatingInput
                   type="number"
                   step="0.01"
@@ -547,7 +547,7 @@ export default function AdminSettingsPage() {
                   setZoneForm({ ...zoneForm, regionsText: e.target.value })
                 }
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Select
                   className="h-10"
                   value={zoneForm.rateType}
@@ -573,7 +573,7 @@ export default function AdminSettingsPage() {
                   }
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {zoneForm.rateType === "weight_based" ? (
                   <FloatingInput
                     type="number"
@@ -765,7 +765,7 @@ export default function AdminSettingsPage() {
               className="flex h-full flex-col justify-between gap-4"
             >
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     label="Support Phone"
                     value={ext.contact?.supportPhone ?? ""}
@@ -798,7 +798,7 @@ export default function AdminSettingsPage() {
                     })
                   }
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     label="Website URL"
                     value={ext.contact?.websiteUrl ?? ""}
@@ -940,7 +940,7 @@ export default function AdminSettingsPage() {
               className="flex h-full flex-col justify-between gap-4"
             >
               <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {[
                     { key: "codEnabled" as const, label: "Cash on Delivery" },
                     { key: "bkashEnabled" as const, label: "bKash" },
@@ -968,7 +968,7 @@ export default function AdminSettingsPage() {
                     </label>
                   ))}
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     type="number"
                     min="0"
@@ -1065,7 +1065,7 @@ export default function AdminSettingsPage() {
                     })
                   }
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     type="password"
                     label="Steadfast API Key"
@@ -1127,7 +1127,7 @@ export default function AdminSettingsPage() {
               className="flex h-full flex-col justify-between gap-4"
             >
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     type="number"
                     step="0.01"
@@ -1203,7 +1203,7 @@ export default function AdminSettingsPage() {
               className="flex h-full flex-col justify-between gap-4"
             >
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <FloatingInput
                     label="Meta / FB Pixel ID"
                     className="font-mono"

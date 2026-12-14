@@ -13,6 +13,7 @@ export function SlideOverDrawer({
   subtitle,
   badge,
   headerActions,
+  footer,
   size = "lg",
   dimmedForDrag = false,
   children,
@@ -23,6 +24,7 @@ export function SlideOverDrawer({
   subtitle?: string;
   badge?: React.ReactNode;
   headerActions?: React.ReactNode;
+  footer?: React.ReactNode;
   size?: "md" | "lg" | "xl";
   dimmedForDrag?: boolean;
   children: React.ReactNode;
@@ -65,7 +67,7 @@ export function SlideOverDrawer({
             exit={{ x: "100%" }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className={cn(
-              "relative z-10 flex h-full w-full flex-col border-l border-border bg-background shadow-2xl",
+              "relative z-10 flex h-[100dvh] w-full flex-col border-l border-border bg-background shadow-2xl",
               widthClass
             )}
           >
@@ -98,7 +100,19 @@ export function SlideOverDrawer({
                 </Button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-5">{children}</div>
+            <div
+              className={cn(
+                "flex-1 overflow-y-auto p-5",
+                !footer && "pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+              )}
+            >
+              {children}
+            </div>
+            {footer ? (
+              <div className="shrink-0 border-t border-border bg-card/95 px-5 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-md">
+                {footer}
+              </div>
+            ) : null}
           </motion.div>
         </div>
       ) : null}

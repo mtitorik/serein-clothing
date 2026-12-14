@@ -456,28 +456,42 @@ function ProductDetailContent() {
       </div>
 
       {/* Mobile Sticky Bottom Add-to-Bag Bar */}
-      <div className="serein-frosted fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-[var(--serein-border)] px-4 py-3 sm:hidden">
-        <div>
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-2.5 border-t border-[var(--serein-border)] bg-[var(--serein-bg)]/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-md sm:hidden">
+        <div className="min-w-0 flex-1">
           <p className="serein-tabular text-sm font-semibold text-[var(--serein-ink)]">
             {currencySymbol}
             {price.toLocaleString()}
           </p>
-          <p className="text-[11px] text-[var(--serein-muted)]">
+          <p className="truncate text-[11px] text-[var(--serein-muted)]">
             {activeVariant
               ? Object.values(activeVariant.optionValues).join(" · ")
               : product.title}
           </p>
         </div>
-        <button
-          type="button"
-          disabled={!activeVariant || soldOut || busyVariantId === activeVariant?.id}
-          onClick={() =>
-            activeVariant && addToBag(activeVariant.id, 1, product.id)
-          }
-          className="rounded-full bg-[var(--serein-ink)] px-5 py-2.5 text-xs font-semibold tracking-wider text-[var(--serein-bg)] uppercase disabled:opacity-40"
-        >
-          {soldOut ? "Sold Out" : "Add to Bag"}
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            disabled={!activeVariant || soldOut || busyVariantId === activeVariant?.id}
+            onClick={async () => {
+              if (!activeVariant) return;
+              await addToBag(activeVariant.id, 1, product.id, { openBag: false });
+              setCheckoutOpen(true);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--serein-ink)] px-3.5 py-2.5 text-xs font-semibold tracking-wider text-[var(--serein-ink)] uppercase disabled:opacity-40"
+          >
+            <Zap className="h-3.5 w-3.5" /> Buy
+          </button>
+          <button
+            type="button"
+            disabled={!activeVariant || soldOut || busyVariantId === activeVariant?.id}
+            onClick={() =>
+              activeVariant && addToBag(activeVariant.id, 1, product.id)
+            }
+            className="rounded-full bg-[var(--serein-ink)] px-4 py-2.5 text-xs font-semibold tracking-wider text-[var(--serein-bg)] uppercase disabled:opacity-40"
+          >
+            {soldOut ? "Sold Out" : "Add to Bag"}
+          </button>
+        </div>
       </div>
 
       <SizeGuideDrawer

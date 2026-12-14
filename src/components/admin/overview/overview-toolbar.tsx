@@ -82,7 +82,7 @@ export function OverviewToolbar({
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                 className="flex shrink-0 items-center justify-end overflow-hidden"
               >
-                <div className="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <div className="inline-flex h-8 items-center rounded-full border border-border bg-secondary p-0.5 text-[11px]">
                     <button
                       type="button"

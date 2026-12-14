@@ -284,7 +284,7 @@ export default function AdminReturnsPage() {
               ) : (
                 filtered.map((r) => (
                   <tr key={r.id} className="h-[52px] hover:bg-secondary/40">
-                    <td className="px-4 py-2.5 font-mono font-semibold text-foreground">
+                    <td className="whitespace-nowrap px-4 py-2.5 font-mono font-semibold text-foreground">
                       {r.orderNumber}
                     </td>
                     <td className="px-4 py-2.5">

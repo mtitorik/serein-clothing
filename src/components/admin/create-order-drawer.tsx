@@ -345,6 +345,40 @@ export function CreateOrderDrawer({
       size="lg"
       title="Create Manual Order"
       subtitle="Create phone, WhatsApp, Messenger, or walk-in orders with live stock deduction"
+      footer={
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs">
+            <span className="text-muted-foreground">Total Payable: </span>
+            <span className="font-mono text-base font-bold tabular-nums text-foreground">
+              {sym}
+              {grandTotal.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              disabled={submitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="create-manual-order-form"
+              size="sm"
+              disabled={submitting || lines.length === 0}
+            >
+              <ShoppingBag className="size-3.5" />
+              {submitting ? "Creating..." : "Create Order"}
+            </Button>
+          </div>
+        </div>
+      }
     >
       <form
         id="create-manual-order-form"
@@ -932,39 +966,6 @@ export function CreateOrderDrawer({
             </div>
           </div>
         </section>
-
-        {/* Sticky Action Footer */}
-        <div className="sticky bottom-0 -mx-6 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-card/95 px-6 py-3.5 backdrop-blur-md">
-          <div className="text-xs">
-            <span className="text-muted-foreground">Total Payable: </span>
-            <span className="font-mono text-base font-bold tabular-nums text-foreground">
-              {sym}
-              {grandTotal.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              disabled={submitting}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={submitting || lines.length === 0}
-            >
-              <ShoppingBag className="size-3.5" />
-              {submitting ? "Creating..." : "Create Order"}
-            </Button>
-          </div>
-        </div>
       </form>
     </SlideOverDrawer>
   );

@@ -783,13 +783,13 @@ export function CheckoutDrawer() {
                 <div className="space-y-1.5 pt-2">
                   <div className="flex gap-2">
                     <input
-                      placeholder="Promo / Coupon code (e.g. WELCOME10)"
+                      placeholder="Promo code (e.g. WELCOME10)"
                       value={couponCode}
                       onChange={(e) => {
                         setCouponCode(e.target.value.toUpperCase());
                         setCouponError(null);
                       }}
-                      className="flex-1 rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2 font-mono text-xs uppercase outline-none focus:border-[var(--serein-ink)]"
+                      className="flex-1 rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2 font-mono text-base uppercase outline-none focus:border-[var(--serein-ink)] sm:text-xs"
                     />
                     <button
                       type="button"
@@ -820,7 +820,7 @@ export function CheckoutDrawer() {
 
         {/* Footer Totals & Submit */}
         {!orderResult && cart.items.length > 0 ? (
-          <div className="border-t border-[var(--serein-border)] bg-[var(--serein-surface)]/90 p-6">
+          <div className="border-t border-[var(--serein-border)] bg-[var(--serein-surface)]/95 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
             {error ? (
               <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
                 {error}

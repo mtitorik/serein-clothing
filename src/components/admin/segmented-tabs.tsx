@@ -27,7 +27,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 rounded-full border border-border/60 bg-secondary p-1",
+        "inline-flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-full border border-border/60 bg-secondary p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className
       )}
     >
@@ -41,7 +41,7 @@ export function SegmentedTabs<T extends string>({
             type="button"
             onClick={() => onChange(item.value)}
             className={cn(
-              "relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+              "relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
               active
                 ? "text-foreground"
                 : "text-muted-foreground hover:text-foreground"

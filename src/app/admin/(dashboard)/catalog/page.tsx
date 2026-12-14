@@ -1557,8 +1557,8 @@ export default function AdminCatalogPage() {
                     key={p.id}
                     className="space-y-2.5 rounded-xl border border-border bg-secondary/20 p-3.5"
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
                         {p.ogImageUrl ? (
                           /* eslint-disable-next-line @next/next/no-img-element */
                           <img
@@ -1571,12 +1571,12 @@ export default function AdminCatalogPage() {
                             {p.title.slice(0, 2).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-sm font-semibold text-foreground">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="text-sm font-semibold text-foreground">
                               {p.title}
                             </span>
-                            <span className="font-mono text-xs text-muted-foreground">
+                            <span className="break-all font-mono text-xs text-muted-foreground">
                               /{p.slug}
                             </span>
                           </div>
@@ -1607,7 +1607,7 @@ export default function AdminCatalogPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center justify-end gap-1 border-t border-border/50 pt-2 sm:border-t-0 sm:pt-0">
                         <Button
                           type="button"
                           size="sm"
@@ -2736,7 +2736,7 @@ export default function AdminCatalogPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center justify-end gap-1 border-t border-border/50 pt-2 sm:border-t-0 sm:pt-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -2935,7 +2935,7 @@ export default function AdminCatalogPage() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center justify-end gap-1 border-t border-border/50 pt-2 sm:border-t-0 sm:pt-0">
                         <button
                           type="button"
                           onClick={() =>

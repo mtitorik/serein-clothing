@@ -81,7 +81,12 @@ export function SearchCommandModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-20 sm:pt-24">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search catalog"
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-4 sm:pt-24"
+    >
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-xs"
         onClick={() => setSearchOpen(false)}
@@ -95,7 +100,7 @@ export function SearchCommandModal() {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleInputKeyDown}
             placeholder="Search dresses, fabrics, colors..."
-            className="w-full bg-transparent text-sm text-[var(--serein-ink)] outline-none placeholder:text-[var(--serein-muted)]"
+            className="w-full bg-transparent text-base text-[var(--serein-ink)] outline-none placeholder:text-[var(--serein-muted)] sm:text-sm"
           />
           {query ? (
             <button
@@ -116,7 +121,7 @@ export function SearchCommandModal() {
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto p-3">
+        <div className="max-h-[60dvh] overflow-y-auto p-3 sm:max-h-96">
           {loading ? (
             <p className="px-3 py-6 text-center text-xs text-[var(--serein-muted)]">
               Searching atelier catalog...

@@ -324,18 +324,29 @@ function CollectionContent() {
             className="fixed inset-0 bg-black/35 backdrop-blur-xs"
             onClick={() => setMobileFilterOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col bg-[var(--serein-bg)] p-6 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[var(--serein-border)] pb-4">
+          <aside className="relative z-10 flex h-[100dvh] w-80 max-w-[85vw] flex-col bg-[var(--serein-bg)] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-6 py-4">
               <h2 className="serein-display text-xl font-medium">Filters</h2>
               <button
                 type="button"
+                aria-label="Close filters"
                 onClick={() => setMobileFilterOpen(false)}
-                className="rounded-full p-1.5 text-[var(--serein-muted)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-6 flex-1 overflow-y-auto">{filterControls}</div>
+            <div className="flex-1 overflow-y-auto px-6 py-5">{filterControls}</div>
+            <div className="border-t border-[var(--serein-border)] px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="w-full rounded-full bg-[var(--serein-ink)] py-2.5 text-xs font-semibold tracking-wider text-[var(--serein-bg)] uppercase"
+              >
+                Show {filteredProducts.length}{" "}
+                {filteredProducts.length === 1 ? "Piece" : "Pieces"}
+              </button>
+            </div>
           </aside>
         </div>
       ) : null}

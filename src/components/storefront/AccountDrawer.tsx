@@ -128,8 +128,8 @@ export function AccountDrawer() {
         className="fixed inset-0 bg-black/35 backdrop-blur-xs"
         onClick={() => setAccountOpen(false)}
       />
-      <aside className="serein-frosted relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-6 py-4">
+      <aside className="serein-frosted relative z-10 flex h-[100dvh] w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-5 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2">
             <User className="h-4 w-4 text-[var(--serein-terracotta)]" />
             <h2 className="serein-display text-xl font-medium">
@@ -140,7 +140,7 @@ export function AccountDrawer() {
             type="button"
             onClick={() => setAccountOpen(false)}
             aria-label="Close account panel"
-            className="rounded-full p-1.5 text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -171,16 +171,20 @@ export function AccountDrawer() {
                 <form onSubmit={handleRequestOtp} className="space-y-3">
                   <input
                     required
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
                     placeholder="Phone (e.g. 01712345678)"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-sm outline-none"
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-base outline-none sm:text-sm"
                   />
                   <input
+                    autoComplete="name"
                     placeholder="Your Name (for new accounts)"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-sm outline-none"
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-base outline-none sm:text-sm"
                   />
                   <button
                     type="submit"
@@ -194,10 +198,12 @@ export function AccountDrawer() {
                 <form onSubmit={handleVerifyOtp} className="space-y-3">
                   <input
                     required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     placeholder="Enter OTP code"
                     value={code}
                     onChange={(e) => setCode(e.target.value)}
-                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-sm outline-none"
+                    className="w-full rounded-lg border border-[var(--serein-border)] bg-[var(--serein-bg)] px-3 py-2.5 text-base outline-none sm:text-sm"
                   />
                   <button
                     type="submit"

@@ -15,6 +15,18 @@ export function WishlistDrawer() {
     currencySymbol,
   } = useStorefront();
 
+  React.useEffect(() => {
+    if (!wishlistOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setWishlistOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [wishlistOpen, setWishlistOpen]);
+
   if (!wishlistOpen) return null;
 
   return (
@@ -23,8 +35,8 @@ export function WishlistDrawer() {
         className="fixed inset-0 bg-black/35 backdrop-blur-xs"
         onClick={() => setWishlistOpen(false)}
       />
-      <aside className="serein-frosted relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-6 py-4">
+      <aside className="serein-frosted relative z-10 flex h-[100dvh] w-full max-w-md flex-col border-l border-[var(--serein-border)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--serein-border)] px-5 py-3.5 sm:px-6 sm:py-4">
           <div className="flex items-center gap-2">
             <Heart className="h-4 w-4 text-[var(--serein-terracotta)]" />
             <h2 className="serein-display text-xl font-medium">
@@ -35,7 +47,7 @@ export function WishlistDrawer() {
             type="button"
             onClick={() => setWishlistOpen(false)}
             aria-label="Close wishlist"
-            className="rounded-full p-1.5 text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--serein-muted)] hover:bg-[var(--serein-card)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -91,7 +103,7 @@ export function WishlistDrawer() {
                           setWishlistOpen(false);
                           void addToBag(item.variantId!, 1, item.productId);
                         }}
-                        className="mt-2 inline-flex items-center gap-1 rounded-full border border-[var(--serein-ink)] px-2.5 py-1 text-[11px] font-medium text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)]"
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--serein-ink)] px-3 py-1.5 text-xs font-medium text-[var(--serein-ink)] transition-colors hover:bg-[var(--serein-ink)] hover:text-[var(--serein-bg)]"
                       >
                         <ShoppingBag className="h-3 w-3" /> Add to Bag
                       </button>
